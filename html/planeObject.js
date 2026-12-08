@@ -950,6 +950,40 @@ PlaneObject.prototype.updateIcon = function() {
             labelText += callsign;
         }
     }
+    // CUSTOM: normal aircraft labels = callsign on line 1, "altitude/100 speed/10" on line 2
+    if (labelText != null && this.squawk != '1200') {
+        let tagCallsign;
+        if (this.flight && this.flight.trim())
+            tagCallsign = this.flight.trim();
+        else if (this.registration)
+            tagCallsign = this.registration;
+        else
+            tagCallsign = this.icao.toUpperCase();
+        let tagAlt = labelsGeom ? adjust_geom_alt(this.alt_geom, this.position) : adjust_baro_alt(this.altitude);
+        let tagAltText;
+        if (tagAlt == null) {
+            tagAltText = '?';
+        } else if (typeof tagAlt !== 'number') {
+            tagAltText = 'GND';
+        } else {
+            tagAltText = Math.max(0, Math.round(tagAlt / 100)).toString().padStart(3, '0'); // hundreds of feet, 3 digits, e.g. 4500 ft -> 045
+        }
+        let tagSpdText = (this.speed == null || isNaN(this.speed)) ? '?' : Math.round(this.speed / 10).toString(); // tens of knots, e.g. 250 kt -> 25
+        labelText = tagCallsign + '\n' + tagAltText + ' ' + tagSpdText;
+    }
+    // CUSTOM: squawk 1200 (VFR) aircraft are labelled only as "V" + altitude, always shown
+    if (this.squawk == '1200') {
+        let vfrAlt = labelsGeom ? adjust_geom_alt(this.alt_geom, this.position) : adjust_baro_alt(this.altitude);
+        let vfrAltText;
+        if (vfrAlt == null) {
+            vfrAltText = '?';
+        } else if (typeof vfrAlt !== 'number') {
+            vfrAltText = String(vfrAlt); // e.g. "ground"
+        } else {
+            vfrAltText = Math.max(0, Math.round(vfrAlt / 100)).toString().padStart(3, '0'); // hundreds of feet, 3 digits, e.g. 1200 ft -> 012
+        }
+        labelText = 'V\n' + vfrAltText;
+    }
     if (!webgl && (this.markerStyle == null || this.markerIcon == null || (this.markerSvgKey != svgKey))) {
         //console.log(this.icao + " new icon and style " + this.markerSvgKey + " -> " + svgKey);
 
@@ -1752,7 +1786,8 @@ PlaneObject.prototype.updateMarker = function(moved) {
     if (icaoType == null && this.squawk == 7777)
         icaoType = 'TWR';
     let baseMarkerKey = this.category + "_"
-        + this.typeDescription + "_" + this.wtc  + "_" + icaoType + '_' + (this.altitude == "ground") + eastbound;
+        + this.typeDescription + "_" + this.wtc  + "_" + icaoType + '_' + (this.altitude == "ground") + eastbound
+        + '_' + (this.squawk == '1200'); // CUSTOM: re-pick icon when squawk changes to/from 1200
 
     if (!this.shape || this.baseMarkerKey != baseMarkerKey) {
         this.baseMarkerKey = baseMarkerKey;
@@ -1766,17 +1801,23 @@ PlaneObject.prototype.updateMarker = function(moved) {
         if (!baseMarker) {
             baseMarker = ['pumpkin', 1];
         }
+        // CUSTOM: squawk 1200 (VFR) aircraft use the asterisk icon
+        // second number is the icon size: 1.2 = tar1090 default asterisk, smaller number = smaller icon
+        if (this.squawk == '1200') {
+            baseMarker = ['asterisk', 0.8];
+        }
         this.shape = shapes[baseMarker[0]];
         this.baseScale = baseMarker[1] * 0.96;
     }
     this.scale = iconSize * this.baseScale;
     this.strokeWidth = outlineWidth * ((this.selected && !SelectedAllPlanes && !onlySelected) ? 0.85 : 0.7) / this.baseScale;
 
-    if (!this.marker && (!webgl || g.enableLabels)) {
+    const vfrLabel = (this.squawk == '1200'); // CUSTOM: VFR label always shown, even in WebGL with labels off
+    if (!this.marker && (!webgl || g.enableLabels || vfrLabel)) {
         this.marker = new ol.Feature(this.olPoint);
         this.marker.hex = `${this.icao}`;
     }
-    if (webgl && !g.enableLabels && this.marker) {
+    if (webgl && !g.enableLabels && !vfrLabel && this.marker) {
         if (this.marker.visible) {
             PlaneIconFeatures.removeFeature(this.marker);
             this.marker.visible = false;
@@ -1797,7 +1838,7 @@ PlaneObject.prototype.updateMarker = function(moved) {
         this.glMarker.set('sy', getSpriteY(this.shape) * glIconSize);
     }
 
-    if (this.marker && (!webgl || g.enableLabels)) {
+    if (this.marker && (!webgl || g.enableLabels || vfrLabel)) {
         this.updateIcon();
         if (!this.marker.visible) {
             this.marker.visible = true;

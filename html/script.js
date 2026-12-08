@@ -136,7 +136,7 @@ g.lastRefreshInt = 1000;
 let reapTimeout = globeIndex ? 4 * 60 : 15 * 60;
 
 
-let baroCorrectQNH = 1013.25;
+let baroCorrectQNH = 1013.21;
 
 let limitUpdates = -1;
 
@@ -9302,7 +9302,7 @@ function onAltimeterChange(e) {
 
     if (altimeter < 100) {
         // assume inHg, convert to mbar
-        baroCorrectQNH = 33.8639 * altimeter;
+        baroCorrectQNH = 33.86389 * altimeter;
     } else {
         // assume mbar / hPa
         baroCorrectQNH = altimeter;
