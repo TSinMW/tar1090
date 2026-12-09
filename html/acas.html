@@ -80,8 +80,19 @@ function playTone() {
     oscillator.stop(audioCtx.currentTime + 0.75);
 }
 
+let fetchInProgress = false;
+
 async function fetchAircraftData() {
-    loadingSpinner.classList.remove('hidden');
+    // Skip this tick if the previous fetch hasn't finished yet
+    if (fetchInProgress) return;
+    fetchInProgress = true;
+
+    // Only show "Fetching data..." if the server is slow to answer,
+    // so it doesn't flash on every 1-second refresh
+    const spinnerTimeout = setTimeout(() => {
+        loadingSpinner.classList.remove('hidden');
+    }, 1500);
+
     try {
         const response = await fetch(DATA_URL);
         if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
@@ -95,7 +106,9 @@ async function fetchAircraftData() {
     } catch (error) {
         messageArea.textContent = `Error fetching data: ${error.message}`;
     } finally {
+        clearTimeout(spinnerTimeout);
         loadingSpinner.classList.add('hidden');
+        fetchInProgress = false;
     }
 }
 
