@@ -253,6 +253,10 @@ PlaneObject.prototype.isFiltered = function() {
     if (this.selected)
         return false;
 
+    // CUSTOM: aircraft in an active ACAS alert (reporting or threat) are never filtered out
+    if (acasInvolved(this))
+        return false;
+
     // aiscatcher layer switched off: hide the ships from the table as well
     if (this.dataSource == 'ais' && g.aiscatcherLayer && !g.aiscatcherLayer.getVisible())
         return true;

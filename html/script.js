@@ -3964,9 +3964,91 @@ let somethingHighlighted = false;
 
 const acasPlanes = new Set();   // planes with an active ACAS RA
 const acasBoxes = new Map();    // hex -> alert box element
+const acasThreatHex = new Set(); // hex of threat aircraft named in active RAs
+const acasRings = new Map();    // hex -> ring feature on acasRingLayer
+let acasRingSource = null;
+let acasRingLayer = null;
 
 function acasAlertDuration() {
     return (typeof acasAlertSeconds === 'number') ? acasAlertSeconds : 60;
+}
+
+function acasThreatOf(plane) {
+    const t = plane.acasRa && plane.acasRa.threat_id_hex;
+    return t ? String(t).toLowerCase() : null;
+}
+
+// true for the reporting aircraft and its threat while the alert is active;
+// used by PlaneObject.isFiltered so both icons show even when filters would hide them
+function acasInvolved(plane) {
+    return acasPlanes.has(plane) || acasThreatHex.has(plane.icao);
+}
+
+// red ring = aircraft reporting the RA, orange ring = threat aircraft
+function acasRingStyle(color) {
+    return new ol.style.Style({
+        image: new ol.style.Circle({
+            radius: 22 * globalScale,
+            stroke: new ol.style.Stroke({color: color, width: 3 * globalScale}),
+        }),
+    });
+}
+
+function refreshAcasRings() {
+    if (!acasRingLayer) {
+        if (acasPlanes.size === 0) {
+            return;
+        }
+        acasRingSource = new ol.source.Vector();
+        acasRingLayer = new ol.layer.Vector({
+            source: acasRingSource,
+            zIndex: 199, // just under the aircraft icons (200)
+        });
+        acasRingLayer.redStyle = acasRingStyle('#ff0000');
+        acasRingLayer.orangeStyle = acasRingStyle('#ff9900');
+        OLMap.addLayer(acasRingLayer);
+    }
+
+    const wanted = new Map(); // hex -> style
+    for (const plane of acasPlanes) {
+        wanted.set(plane.icao, acasRingLayer.redStyle);
+    }
+    for (const hex of acasThreatHex) {
+        if (!wanted.has(hex)) {
+            wanted.set(hex, acasRingLayer.orangeStyle);
+        }
+    }
+
+    for (const [hex, feature] of acasRings) {
+        const p = g.planes[hex];
+        if (!wanted.has(hex) || !p || !p.position) {
+            acasRingSource.removeFeature(feature);
+            acasRings.delete(hex);
+        }
+    }
+    for (const [hex, style] of wanted) {
+        const p = g.planes[hex];
+        if (!p || !p.position) {
+            continue;
+        }
+        const coords = ol.proj.fromLonLat(p.position, OLMap.getView().getProjection());
+        let feature = acasRings.get(hex);
+        if (!feature) {
+            feature = new ol.Feature(new ol.geom.Point(coords));
+            feature.setStyle(style);
+            acasRingSource.addFeature(feature);
+            acasRings.set(hex, feature);
+            continue;
+        }
+        // only touch the map when something changed, otherwise postrender would loop
+        if (feature.getStyle() !== style) {
+            feature.setStyle(style);
+        }
+        const old = feature.getGeometry().getCoordinates();
+        if (old[0] !== coords[0] || old[1] !== coords[1]) {
+            feature.getGeometry().setCoordinates(coords);
+        }
+    }
 }
 
 // called from PlaneObject.updateData whenever aircraft.json carries acas_ra
@@ -3979,6 +4061,10 @@ function noteAcasRa(plane, ra) {
     plane.acasTime = t || now;
     if (now - plane.acasTime < acasAlertDuration()) {
         acasPlanes.add(plane);
+        const threat = acasThreatOf(plane);
+        if (threat) {
+            acasThreatHex.add(threat);
+        }
     }
 }
 
@@ -3987,7 +4073,7 @@ function acasEscape(s) {
 }
 
 function refreshAcasAlerts() {
-    if (acasPlanes.size === 0 && acasBoxes.size === 0) {
+    if (acasPlanes.size === 0 && acasBoxes.size === 0 && acasRings.size === 0) {
         return;
     }
     const container = document.getElementById('acas_alerts');
@@ -4002,9 +4088,15 @@ function refreshAcasAlerts() {
         }
     }
     const activeHex = new Set();
+    acasThreatHex.clear();
     for (const plane of acasPlanes) {
         activeHex.add(plane.icao);
+        const threat = acasThreatOf(plane);
+        if (threat) {
+            acasThreatHex.add(threat);
+        }
     }
+    refreshAcasRings();
     for (const [hex, box] of acasBoxes) {
         if (!activeHex.has(hex)) {
             box.remove();
@@ -4172,7 +4264,7 @@ function refreshHighlighted() {
     }
 
 
-    if (highlighted.nav_modes !== "undefined") {
+    if (highlighted.nav_modes != null && String(highlighted.nav_modes) !== "") {
         jQuery('#highlighted_nav_modes').text(" "+highlighted.nav_modes);
     } else {
         jQuery('#highlighted_nav_modes').text("---");
