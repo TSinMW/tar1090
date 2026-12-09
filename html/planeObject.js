@@ -974,6 +974,16 @@ PlaneObject.prototype.updateIcon = function() {
         }
         let tagSpdText = (this.speed == null || isNaN(this.speed)) ? '?' : Math.round(this.speed / 10).toString(); // tens of knots, e.g. 250 kt -> 25
         labelText = tagCallsign + '\n' + tagAltText + ' ' + tagSpdText;
+        // route line when route lookup is on and a route is known
+        if (useRouteAPI && this.dataSource != "ais" && this.routeString)
+            labelText += '\n' + this.routeString;
+        // "O" button cycles extra lines: 0 none, 1 reg/type, 2 wind, 3 reg/type + wind
+        if (g.extendedLabels == 1 || g.extendedLabels == 3)
+            labelText += '\n' + (this.registration || '?') + ' ' + (this.icaoType || '?');
+        if (g.extendedLabels == 2 || g.extendedLabels == 3)
+            labelText += '\n' + ((this.wd != null && this.ws != null)
+                ? 'W ' + String(Math.round(this.wd)).padStart(3, '0') + '/' + Math.round(this.ws)
+                : 'W n/a');
     }
     // CUSTOM: squawk 1200 (VFR) aircraft are labelled only as "V" + altitude, always shown
     if (this.squawk == '1200') {
