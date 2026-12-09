@@ -4068,6 +4068,71 @@ function noteAcasRa(plane, ra) {
     }
 }
 
+// Audible alert. config.js options: acasSound = false; to turn it off,
+// acasSoundIntervalSeconds = 45; to change how often it repeats.
+// Browsers only allow sound after the first click or key press on the page,
+// so the audio is switched on by the first click/key press.
+let acasAudioCtx = null;
+let acasLastSound = 0;
+
+function acasSoundEnabled() {
+    return (typeof acasSound === 'undefined') || acasSound !== false;
+}
+
+function acasSoundInterval() {
+    return (typeof acasSoundIntervalSeconds === 'number') ? acasSoundIntervalSeconds : 45;
+}
+
+function acasUnlockAudio() {
+    try {
+        if (!acasAudioCtx) {
+            acasAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (acasAudioCtx.state === 'suspended') {
+            acasAudioCtx.resume();
+        }
+    } catch (e) {
+        console.error('ACAS sound: Web Audio not available', e);
+    }
+}
+document.addEventListener('pointerdown', acasUnlockAudio, true);
+document.addEventListener('keydown', acasUnlockAudio, true);
+
+// two rising alarm beeps
+function acasPlayTone() {
+    if (!acasAudioCtx) {
+        return; // no click/key press on the page yet, browser would block the sound
+    }
+    if (acasAudioCtx.state === 'suspended') {
+        acasAudioCtx.resume();
+    }
+    const t0 = acasAudioCtx.currentTime;
+    for (const start of [0, 0.5]) {
+        const osc = acasAudioCtx.createOscillator();
+        const gain = acasAudioCtx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(440, t0 + start);
+        osc.frequency.exponentialRampToValueAtTime(880, t0 + start + 0.35);
+        gain.gain.setValueAtTime(0.2, t0 + start);
+        gain.gain.exponentialRampToValueAtTime(0.01, t0 + start + 0.4);
+        osc.connect(gain);
+        gain.connect(acasAudioCtx.destination);
+        osc.start(t0 + start);
+        osc.stop(t0 + start + 0.4);
+    }
+}
+
+function refreshAcasSound(newAlert) {
+    if (!acasSoundEnabled() || acasPlanes.size === 0) {
+        return;
+    }
+    const t = Date.now();
+    if (newAlert || t - acasLastSound >= acasSoundInterval() * 1000) {
+        acasLastSound = t;
+        acasPlayTone();
+    }
+}
+
 function acasEscape(s) {
     return String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
 }
@@ -4103,6 +4168,15 @@ function refreshAcasAlerts() {
             acasBoxes.delete(hex);
         }
     }
+
+    // sound right away for a new alert, then every acasSoundIntervalSeconds while any alert is active
+    let newAlert = false;
+    for (const hex of activeHex) {
+        if (!acasBoxes.has(hex)) {
+            newAlert = true;
+        }
+    }
+    refreshAcasSound(newAlert);
 
     const mapSize = OLMap.getSize();
     for (const plane of acasPlanes) {
