@@ -1627,6 +1627,10 @@ PlaneObject.prototype.updateData = function(now, last, data, init) {
     this.nav_altitude = data.nav_altitude;
     this.nav_heading = data.nav_heading;
     this.nav_modes = data.nav_modes;
+    // CUSTOM: remember ACAS resolution advisories for the blinking alert box (see refreshAcasAlerts in script.js)
+    if (data.acas_ra) {
+        noteAcasRa(this, data.acas_ra);
+    }
     this.nac_p = data.nac_p;
     this.nac_v = data.nac_v;
     this.nic_baro = data.nic_baro;

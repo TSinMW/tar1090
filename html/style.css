@@ -939,3 +939,40 @@ input{
 #replaySpeedHint{
   grid-area: speedHint;
 }
+
+/* CUSTOM: blinking ACAS RA alert boxes (see refreshAcasAlerts in script.js) */
+#acas_alerts {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 0;
+    height: 0;
+    overflow: visible;
+    z-index: 9998;
+}
+.acas_infoblock {
+    position: absolute;
+    z-index: 9998;
+    background-color: var(--BGCOLOR1);
+    color: #c00000;
+    border: calc(3px * var(--SCALE)) solid #e00000;
+    padding: calc(3px * var(--SCALE)) calc(6px * var(--SCALE));
+    font-size: calc(13px * var(--SCALE));
+    font-weight: bold;
+    line-height: 1.25;
+    white-space: nowrap;
+    cursor: pointer;
+    box-shadow: calc(4px * var(--SCALE)) calc(4px * var(--SCALE)) calc(10px * var(--SCALE)) #444444;
+    animation: acasBlink 1s steps(1, end) infinite;
+}
+.acas_infoblock .acas_title {
+    font-size: calc(14px * var(--SCALE));
+    letter-spacing: 0.05em;
+}
+@keyframes acasBlink {
+    50% {
+        background-color: #e00000;
+        color: #ffffff;
+        border-color: #ffffff;
+    }
+}

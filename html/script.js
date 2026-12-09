@@ -2749,6 +2749,9 @@ function ol_map_init() {
         webgl && webglLayer.setOpacity(webglIconOpacity );
     });
 
+    // CUSTOM: keep ACAS alert boxes next to their aircraft while the map pans/zooms
+    OLMap.on('postrender', refreshAcasAlerts);
+
     OLMap.on(['click', 'dblclick'], function(evt) {
         let trailHex = null;
         let trailTS = null;
@@ -3954,7 +3957,123 @@ function refreshSelected() {
 
 //   XXXXXXXXXXXXXXXXXXXXXXXX   My Infobox stuff    XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 let somethingHighlighted = false;
+//   XXXXXXXXXXXXXXXXXXXXXXXX   My ACAS alert boxes    XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
+// A blinking red box is pinned next to every aircraft that reported an ACAS
+// resolution advisory (acas_ra in aircraft.json) within the last acasAlertSeconds.
+// acasAlertSeconds can be set in config.js; default 60. Click a box to select the aircraft.
+
+const acasPlanes = new Set();   // planes with an active ACAS RA
+const acasBoxes = new Map();    // hex -> alert box element
+
+function acasAlertDuration() {
+    return (typeof acasAlertSeconds === 'number') ? acasAlertSeconds : 60;
+}
+
+// called from PlaneObject.updateData whenever aircraft.json carries acas_ra
+function noteAcasRa(plane, ra) {
+    let t = Number(ra.unix_timestamp);
+    if (!t && typeof ra.utc === 'string') {
+        t = Date.parse(ra.utc.replace(' ', 'T') + 'Z') / 1000;
+    }
+    plane.acasRa = ra;
+    plane.acasTime = t || now;
+    if (now - plane.acasTime < acasAlertDuration()) {
+        acasPlanes.add(plane);
+    }
+}
+
+function acasEscape(s) {
+    return String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
+}
+
+function refreshAcasAlerts() {
+    if (acasPlanes.size === 0 && acasBoxes.size === 0) {
+        return;
+    }
+    const container = document.getElementById('acas_alerts');
+    if (!container || !OLMap) {
+        return;
+    }
+
+    // drop expired alerts and aircraft that are gone
+    for (const plane of acasPlanes) {
+        if (now - plane.acasTime > acasAlertDuration() || g.planes[plane.icao] !== plane) {
+            acasPlanes.delete(plane);
+        }
+    }
+    const activeHex = new Set();
+    for (const plane of acasPlanes) {
+        activeHex.add(plane.icao);
+    }
+    for (const [hex, box] of acasBoxes) {
+        if (!activeHex.has(hex)) {
+            box.remove();
+            acasBoxes.delete(hex);
+        }
+    }
+
+    const mapSize = OLMap.getSize();
+    for (const plane of acasPlanes) {
+        let box = acasBoxes.get(plane.icao);
+        if (!box) {
+            box = document.createElement('div');
+            box.className = 'acas_infoblock';
+            const hex = plane.icao;
+            box.addEventListener('click', () => selectPlaneByHex(hex, {follow: false}));
+            container.appendChild(box);
+            acasBoxes.set(hex, box);
+        }
+
+        // content
+        const ra = plane.acasRa || {};
+        let advisory = ra.advisory || 'RA';
+        if (ra.advisory_complement) {
+            advisory += ' / ' + ra.advisory_complement;
+        }
+        let threatText = '';
+        if (ra.threat_id_hex) {
+            const threat = g.planes[String(ra.threat_id_hex).toLowerCase()];
+            threatText = (threat && threat.name) ? threat.name : String(ra.threat_id_hex).toUpperCase();
+        }
+        const alt = (typeof plane.altitude === 'number')
+            ? format_altitude_long(plane.altitude, plane.vert_rate, DisplayUnits)
+            : (plane.altitude || '');
+        const html = '<div class="acas_title">ACAS RA</div>'
+            + '<div>' + acasEscape(plane.name || plane.icao.toUpperCase()) + '</div>'
+            + '<div>' + acasEscape(advisory) + '</div>'
+            + (threatText ? '<div>Threat: ' + acasEscape(threatText) + '</div>' : '')
+            + (alt ? '<div>' + acasEscape(alt) + '</div>' : '');
+        if (box.dataset.html !== html) {
+            box.innerHTML = html;
+            box.dataset.html = html;
+        }
+
+        // position: above-left of the aircraft (the hover box goes below-right)
+        const marker = plane.marker || plane.glMarker;
+        const geom = marker && marker.getGeometry();
+        const coords = geom && geom.getCoordinates();
+        const pixel = coords && OLMap.getPixelFromCoordinate(coords);
+        if (!plane.visible || !pixel || !mapSize) {
+            box.style.display = 'none';
+            continue;
+        }
+        box.style.display = 'block';
+        const w = box.offsetWidth;
+        const h = box.offsetHeight;
+        let left = pixel[0] - 20 - w;
+        let top = pixel[1] - 20 - h;
+        if (left < 0) left = pixel[0] + 20;
+        if (top < 0) top = pixel[1] + 20;
+        left = Math.max(0, Math.min(left, mapSize[0] - w));
+        top = Math.max(0, Math.min(top, mapSize[1] - h));
+        box.style.left = left + 'px';
+        box.style.top = top + 'px';
+    }
+}
+//   XXXXXXXXXXXXXXXXXXXXXXXX   End of My ACAS alert boxes    XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
+
 function refreshHighlighted() {
+    refreshAcasAlerts(); // CUSTOM: ACAS alert boxes update with every refresh
     // this is following nearly identical logic, etc, as the refreshSelected function, but doing less junk for the highlighted pane
     let highlighted = HighlightedPlane;
 
