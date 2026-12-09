@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aircraft Data Parser</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Use Inter font -->
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            @apply bg-gray-100 dark:bg-gray-900 text-gray-800 dark:text-gray-200 transition-colors duration-300;
+        }
+    </style>
+</head>
+<body class="flex flex-col items-center justify-start min-h-screen p-4">
+
+    <!-- Main Container -->
+    <div class="bg-white dark:bg-gray-800 p-6 rounded-3xl shadow-2xl w-full max-w-5xl mt-8">
+        <h1 class="text-3xl font-extrabold text-center mb-6 text-gray-900 dark:text-white">Scanning for ACAS Events</h1>
+ 
+        <!-- Control Buttons -->
+        <div class="flex items-center justify-center gap-4 mb-6">
+            <button id="startButton" class="w-full md:w-auto px-6 py-2.5 bg-green-600 text-white font-semibold rounded-full shadow-md
+                    hover:bg-green-700 transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-2">
+                Start Live Feed
+            </button>
+            <button id="stopButton" class="w-full md:w-auto px-6 py-2.5 bg-red-600 text-white font-semibold rounded-full shadow-md
+                    hover:bg-red-700 transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2">
+                Stop Live Feed
+            </button>
+        </div>
+
+        <!-- Message/Loading Area -->
+        <div id="messageArea" class="text-sm text-red-500 text-center mb-4"></div>
+        <div id="loading" class="hidden text-center text-blue-500 font-medium">
+            <svg class="animate-spin h-5 w-5 mr-3 inline-block" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+            </svg>
+            Fetching data...
+        </div>
+
+        <!-- Results Container -->
+        <div id="results" class="space-y-6  overflow-y-auto pr-2">    <!--   max-h-[120vh] -->
+            <!-- Aircraft cards will be inserted here by JavaScript -->
+        </div>
+
+    </div>
+
+    <!-- JavaScript -->
+    <script>
+        const startButton = document.getElementById('startButton');
+        const stopButton = document.getElementById('stopButton');
+        const resultsContainer = document.getElementById('results');
+        const messageArea = document.getElementById('messageArea');
+        const loadingSpinner = document.getElementById('loading');
+
+        function playTone() {
+    // Check for browser compatibility
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContext) {
+        console.error('Web Audio API is not supported in this browser.');
+        return;
+    }
+
+    const audioContext = new AudioContext();
+
+    // Create a new oscillator node (this is what generates the tone)
+    const oscillator = audioContext.createOscillator();
+    oscillator.type = 'sine'; // 'sine', 'square', 'sawtooth', 'triangle'
+    oscillator.frequency.setValueAtTime(300, audioContext.currentTime); // Set the frequency (in Hz)
+
+    // Create a gain node to control the volume
+    const gainNode = audioContext.createGain();
+    gainNode.gain.setValueAtTime(0.5, audioContext.currentTime); // Set the volume (0 to 1)
+
+    // Connect the oscillator to the gain node, and the gain node to the speakers
+    oscillator.connect(gainNode);
+    gainNode.connect(audioContext.destination);
+
+    // Start the tone
+    oscillator.start();
+
+    // Stop the tone after a short duration (e.g., 500 milliseconds)
+    setTimeout(() => {
+        oscillator.stop();
+    }, 750);
+}
+
+
+        let fetchInterval;
+        const DATA_URL = 'http://172.16.0.97/tar1090/data/aircraft.json';
+//      const DATA_URL = 'myacas.json';     
+
+
+
+
+        // A simple way to track the spinner
+let spinnerTimeout;
+
+async function fetchAircraftData() {
+    // Show spinner after a short delay (e.g., 50ms)
+    // If the data comes back faster, the spinner will never show
+    spinnerTimeout = setTimeout(() => {
+        loadingSpinner.classList.remove('hidden');
+    }, 50);
+
+    try {
+        const response = await fetch(DATA_URL);
+        if (!response.ok) {
+            throw new Error(`HTTP error! status: ${response.status}`);
+        }
+        const data = await response.json();
+        
+        if (data.aircraft && Array.isArray(data.aircraft)) {
+            displayAircraftData(data.aircraft, data.now);
+        } else {
+            messageArea.textContent = 'Error: The JSON file does not contain a valid "aircraft" array.';
+        }
+    } catch (error) {
+        messageArea.textContent = `Error fetching data: ${error.message}`;
+    } finally {
+        // Clear the timeout and hide the spinner
+        clearTimeout(spinnerTimeout);
+        loadingSpinner.classList.add('hidden');
+    }
+}
+
+
+        
+
+        function startLiveFeed() {
+            // Fetch data immediately and then set up the interval
+            resultsContainer.innerHTML = '';
+            fetchAircraftData();
+   
+            fetchInterval = setInterval(fetchAircraftData, 1000); // Fetch every 3 seconds
+            startButton.disabled = true;
+            stopButton.disabled = false;
+        }
+
+        function stopLiveFeed() {
+            clearInterval(fetchInterval);
+            messageArea.textContent = 'Live feed stopped.';
+            startButton.disabled = false;
+            stopButton.disabled = true;
+        }
+
+        // Initialize state
+        stopButton.disabled = true;
+
+        startButton.addEventListener('click', startLiveFeed);
+        stopButton.addEventListener('click', stopLiveFeed);
+
+
+function displayAircraftData(aircrafts, mnow) {
+    // We do not clear the resultsContainer here. We'll do it once at the end.
+    // The messageArea is also updated in a single operation.
+    
+    // Create a document fragment to build your new elements "off-screen"
+    const fragment = document.createDocumentFragment();
+
+    if (aircrafts.length === 0) {
+        messageArea.textContent = 'No aircraft data currently available.';
+        // Clear the results container when no data is available
+//        resultsContainer.innerHTML = '';
+        return;
+    } else {
+        const unixTimestamp = mnow;
+        const dateObject = new Date(unixTimestamp * 1000);
+        const formattedDateString = dateObject.toLocaleDateString(undefined, {
+            weekday: 'long',
+            year: 'numeric',
+            month: 'long',
+            day: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit'
+        });
+
+        // The flicker is now gone because this is the only update to the messageArea
+        messageArea.innerHTML = formattedDateString + '<br>' + aircrafts.length + ' Seen Aircraft';
+    }
+
+    // Get the current time ONCE before the loop
+    const now = new Date();
+    const formattedTime = now.toLocaleTimeString();
+
+
+
+   aircrafts.forEach(aircraft => {
+    const card = document.createElement('div');
+
+    // Extract data with fallbacks
+    const flight = aircraft.flight?.trim() || 'N/A';
+    const altitude = aircraft.alt_baro || aircraft.alt_geom || 'N/A';
+    const acas = aircraft.acas_ra; 
+    const lat = aircraft.lat || 'N/A';
+    const lon = aircraft.lon || 'N/A';
+    const myhex = aircraft.hex || 'N/A';
+
+    // Initialize date and time with a default value
+    let utc_date = 'N/A';
+    let utc_time = 'N/A';
+
+    // Check if acas_ra is a valid object with a string UTC property
+if (acas && typeof acas === 'object' && typeof acas.utc === 'string') {
+    // Remove the fractional seconds and replace space with 'T' for ISO 8601 parsing
+    const isoString = acas.utc.replace(/\.\d+/, '').replace(' ', 'T');
+    
+    // Create a date object from the original UTC time
+    const originalDateObj = new Date(isoString + 'Z');
+
+    // Check if the Date object is valid before proceeding
+    if (!isNaN(originalDateObj)) {
+        // Subtract 2 minutes (120,000 milliseconds) from the original timestamp
+        const twoMinutesPriorTimestamp = originalDateObj.getTime() - (2 * 60 * 1000);
+        const twoMinutesPriorDateObj = new Date(twoMinutesPriorTimestamp);
+
+        // Format the date components from the original time (you might not need this if you only need the time)
+        utc_date = originalDateObj.getUTCFullYear() + '-' +
+                   String(originalDateObj.getUTCMonth() + 1).padStart(2, '0') + '-' +
+                   String(originalDateObj.getUTCDate()).padStart(2, '0');
+                     
+        // Format the time components from the new time
+        utc_time = String(twoMinutesPriorDateObj.getUTCHours()).padStart(2, '0') + ':' +
+                   String(twoMinutesPriorDateObj.getUTCMinutes()).padStart(2, '0') + ':' +
+                   String(twoMinutesPriorDateObj.getUTCSeconds()).padStart(2, '0');
+    }
+}
+
+    if (acas) { // Check if the acas object exists at all
+        const acas_mte = acas.MTE || 'N/A';
+        const acas_advisory = acas.advisory || 'N/A';
+        const acas_tid = acas.threat_id_hex || 'N/A';
+        playTone();
+        card.innerHTML = `
+<p class="text-base font-bold text-gray-900 dark:text-white mb-1">
+    Flight: <span class="font-normal">${flight}              Hex:     ${myhex}</span>
+</p>
+<div class="grid grid-cols-3 gap-2 text-sm text-gray-600 dark:text-gray-400">
+    <div class="flex items-center">
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-1 text-gray-500 dark:text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+        <span>Date: ${utc_date}</span>
+    </div>
+
+    <div class="flex items-center">
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-1 text-gray-500 dark:text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+        <span>Time: ${utc_time} UTC</span>
+    </div>
+        
+        <div class="flex items-center">
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-1 text-gray-500 dark:text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+        <span>Altitude: ${altitude}</span>
+    </div>   
+        
+    <div class="flex items-center">
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-1 text-gray-500 dark:text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+        <span>Latitude: ${lat}</span>
+    </div>
+    
+    <div class="flex items-center">
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-1 text-gray-500 dark:text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+        <span>Longitude: ${lon}</span>
+    </div>
+
+ 
+        
+    <div class="flex items-center">
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-1 text-gray-500 dark:text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+        <span>Multiple Threats: ${acas_mte}</span>
+    </div>
+    
+    <div class="flex items-center">
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-1 text-gray-500 dark:text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+        <span>Advisory: ${acas_advisory}</span>
+    </div>
+        
+    <div class="flex items-center">
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-1 text-gray-500 dark:text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+        <span>Threat ID: ${acas_tid}</span>
+    </div>
+  
+    <div class="flex items-center">
+    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-1 text-gray-500 dark:text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+    </svg>
+    <a href="http://172.16.0.97/tar1090/?icao=${myhex},${acas_tid}&lat=${lat}&lon=${lon}&zoom=10.0&showTrace=${utc_date}&startTime=${utc_time}&enableLabels" 
+       target="_blank" 
+       class="text-blue-500 hover:underline whitespace-nowrap">
+        <span>View on Map</span>
+    </a>
+</div> 
+
+
+</div>
+`;
+        
+        fragment.appendChild(card);
+    }
+});
+    
+    
+    
+    
+    
+  
+    
+    // Clear the old content from the main document in a single step
+//    resultsContainer.innerHTML = '';
+    
+    // Append the entire fragment to the main document in a single operation
+    resultsContainer.appendChild(fragment);
+}
+
+
+
+    </script>
+
+</body>
+</html>
