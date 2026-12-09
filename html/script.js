@@ -105,6 +105,9 @@ let blackFill = null;
 let labelStroke = null;
 let labelStrokeNarrow = null;
 let bgFill = null;
+// CUSTOM: blinking labels for aircraft squawking IDENT (see identBlink below and updateIcon in planeObject.js)
+let identBgFill = null;
+let identBlinkOn = false;
 let legSel = -1;
 let geoMag = null;
 let solidT = false;
@@ -2139,6 +2142,17 @@ function parseHistory() {
 let replay_was_active = false;
 
 
+// CUSTOM: flip the IDENT blink phase and restyle the labels of aircraft squawking IDENT
+function identBlink() {
+    identBlinkOn = !identBlinkOn;
+    for (let i = 0; i < g.planesOrdered.length; ++i) {
+        const plane = g.planesOrdered[i];
+        if (plane.spi == 1 || plane.identStyled) {
+            plane.updateMarker(false);
+        }
+    }
+}
+
 let timers = {};
 let timersActive = false;
 function clearIntervalTimers(arg) {
@@ -2180,6 +2194,7 @@ function setIntervalTimers() {
 
     timers.checkMove = setInterval(checkMovement, 50);
     timers.everySecond = setInterval(everySecond, 850);
+    timers.identBlink = setInterval(identBlink, 500);
 
     //timers.reaper = setInterval(reaper, 40000);
 
@@ -7342,6 +7357,7 @@ function setLineWidth() {
     labelStroke = new ol.style.Stroke({color: 'rgba(0,0,0,0.7', width: 4 * globalScale});
     labelStrokeNarrow = new ol.style.Stroke({color: 'rgba(0,0,0,0.7', width: 2.5 * globalScale});
     bgFill = new ol.style.Stroke({color: 'rgba(0,0,0,0.25'});
+    identBgFill = new ol.style.Fill({color: '#ffd800'});
 }
 let lastCallLocationChange = 0;
 function onLocationChange(position) {

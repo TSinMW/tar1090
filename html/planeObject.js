@@ -1025,7 +1025,11 @@ PlaneObject.prototype.updateIcon = function() {
     if (!this.markerIcon && !webgl)
         return;
 
-    let styleKey = (webgl ? '' : svgKey) + '!' + labelText + '!' + this.scale;
+    // CUSTOM: label blinks (black on yellow, alternating with normal) while squawking IDENT; phase set by identBlink in script.js
+    const identOn = !!(this.spi == 1 && labelText && identBlinkOn);
+    this.identStyled = identOn;
+
+    let styleKey = (webgl ? '' : svgKey) + '!' + labelText + '!' + this.scale + '!' + identOn;
 
     if (this.styleKey != styleKey || !this.marker.getStyle()) {
         this.styleKey = styleKey;
@@ -1035,9 +1039,9 @@ PlaneObject.prototype.updateIcon = function() {
                 image: this.markerIcon,
                 text: new ol.style.Text({
                     text: labelText,
-                    fill: labelFill,
-                    backgroundFill: bgFill,
-                    stroke: labelStrokeNarrow,
+                    fill: identOn ? blackFill : labelFill,
+                    backgroundFill: identOn ? identBgFill : bgFill,
+                    stroke: identOn ? null : labelStrokeNarrow,
                     textAlign: 'left',
                     textBaseline: labels_top ? 'bottom' : 'top',
                     font: labelFont,
