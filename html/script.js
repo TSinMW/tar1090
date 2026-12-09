@@ -4048,12 +4048,13 @@ function refreshAcasAlerts() {
             box.dataset.html = html;
         }
 
-        // position: above-left of the aircraft (the hover box goes below-right)
-        const marker = plane.marker || plane.glMarker;
-        const geom = marker && marker.getGeometry();
-        const coords = geom && geom.getCoordinates();
-        const pixel = coords && OLMap.getPixelFromCoordinate(coords);
-        if (!plane.visible || !pixel || !mapSize) {
+        // position: above-left of the aircraft (the hover box goes below-right).
+        // Uses the reported lat/lon rather than the icon, so the box also shows
+        // for aircraft hidden by filters; hidden only when off the visible map.
+        const pos = plane.position;
+        const pixel = pos && OLMap.getPixelFromCoordinate(ol.proj.fromLonLat(pos, OLMap.getView().getProjection()));
+        if (!pixel || !mapSize
+            || pixel[0] < 0 || pixel[1] < 0 || pixel[0] > mapSize[0] || pixel[1] > mapSize[1]) {
             box.style.display = 'none';
             continue;
         }
