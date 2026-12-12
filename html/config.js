@@ -125,6 +125,7 @@
 //largeMode = 1;
 
 //lineWidth = 1;
+//trailWidth = 0.5;
 //
 // Outline color for aircraft icons
 // OutlineADSBColor = '#000000';

@@ -109,6 +109,8 @@ let markerBig = 1.18;
 let largeMode = 1;
 
 let lineWidth = 1.15;
+// line width multiplier for aircraft trails (applies to all trails, incl. tempTrails)
+let trailWidth = 0.5;
 
 // Outline color for aircraft icons
 let OutlineADSBColor = '#000000';

@@ -1968,6 +1968,8 @@ function altitudeLines (segment) {
     if (noVanish)
         multiplier *= (segment.estimated ? 0.3 : 0.6);
 
+    multiplier *= trailWidth;
+
     let join = 'round';
     let cap = 'square';
     if (!debugTracks) {
