@@ -1337,6 +1337,7 @@ function earlyInitPage() {
     jQuery("#altimeter_form").submit(onAltimeterChange);
     jQuery("#altimeter_set_standard").click(onAltimeterSetStandard);
     jQuery("#altimeter_set_selected").click(onAltimeterSetSelected);
+    initAltimeterAuto();
 
     // Set up altitude filter button event handlers and validation options
     jQuery("#altitude_filter_form").submit(onFilterByAltitude);
@@ -9701,6 +9702,11 @@ function onAltimeterSetSelected(e) {
 }
 function onAltimeterChange(e) {
     e.preventDefault();
+    // a manual setting turns off the automatic METAR altimeter
+    setAltimeterAuto(false);
+    applyAltimeterInput();
+}
+function applyAltimeterInput() {
     jQuery("#altimeter_input").blur();
     let altimeter = parseFloat(jQuery("#altimeter_input").val().trim());
 
@@ -9712,11 +9718,67 @@ function onAltimeterChange(e) {
         baroCorrectQNH = altimeter;
     }
 
+    if (!loadFinished)
+        return;
     remakeTrails();
     refreshSelected();
     refreshFeatures();
     TAR.planeMan.redraw();
     refresh();
+}
+
+let altimeterAuto = false;
+let altimeterAutoTimer = null;
+function initAltimeterAuto() {
+    if (!altimeterAutoUrl)
+        return;
+    altimeterAuto = (loStore['altimeterAuto'] != 'false');
+    jQuery('#altimeter_auto').prop('checked', altimeterAuto);
+    jQuery('#altimeter_auto').change(function() {
+        setAltimeterAuto(this.checked);
+    });
+    fetchAltimeterAuto();
+    altimeterAutoTimer = setInterval(fetchAltimeterAuto, Math.max(60, altimeterAutoRefresh) * 1000);
+}
+function setAltimeterAuto(state) {
+    if (!altimeterAutoUrl || altimeterAuto == state)
+        return;
+    altimeterAuto = state;
+    loStore['altimeterAuto'] = state ? 'true' : 'false';
+    jQuery('#altimeter_auto').prop('checked', state);
+    if (state)
+        fetchAltimeterAuto();
+}
+function fetchAltimeterAuto() {
+    jQuery.ajax({ url: altimeterAutoUrl, dataType: 'json', cache: false, timeout: 15000 })
+    .done(function(data) {
+        if (!data || !(data.altim_inhg > 25 && data.altim_inhg < 33))
+            return;
+        jQuery('#altimeter_auto_wrap').removeClass('hidden');
+        jQuery('#altimeter_auto_station').updateText(data.station || '');
+        const obs = data.obsTime ? new Date(data.obsTime * 1000) : null;
+        let status = '';
+        if (obs) {
+            const ageMin = (Date.now() - obs.getTime()) / 60000;
+            status = ' ' + obs.getUTCHours().toString().padStart(2, '0')
+                + obs.getUTCMinutes().toString().padStart(2, '0') + 'Z';
+            if (ageMin > 180)
+                status += ' (old)';
+        }
+        jQuery('#altimeter_auto_status').updateText(status);
+        jQuery('#altimeter_auto_wrap').attr('title', data.rawOb || '');
+        if (!altimeterAuto)
+            return;
+        const current = parseFloat(jQuery('#altimeter_input').val());
+        jQuery('#altimeter_input').val(data.altim_inhg.toFixed(2));
+        if (current != data.altim_inhg || Math.abs(baroCorrectQNH - 33.86389 * data.altim_inhg) > 0.01) {
+            applyAltimeterInput();
+        }
+    })
+    .fail(function(jqXHR) {
+        if (jqXHR.status == 404)
+            jQuery('#altimeter_auto_wrap').addClass('hidden');
+    });
 }
 
 // Using formula from: https://www.weather.gov/media/epz/wxcalc/pressureAltitude.pdf

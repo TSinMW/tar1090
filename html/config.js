@@ -383,6 +383,8 @@ HideCols = [
 // labelsGeom = false; // labels: uses geometric altitude (WGS84 ellipsoid unless geomUseEGM is enabled
 // geomUseEGM = false; // use EGM96 for displaying geometric altitudes (extra load time!)
 // baroUseQNH = false;
+// altimeterAutoUrl = 'globe_history/altimeter.json'; // METAR altimeter file from metar-altimeter.sh, null to disable
+// altimeterAutoRefresh = 300; // seconds between re-reads of that file
 
 // windLabelsSlim = false;
 // showLabelUnits = true;

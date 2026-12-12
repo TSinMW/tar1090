@@ -444,6 +444,11 @@ let showSil = false;
 let labelsGeom = false; // labels: uses geometric altitude (WGS84 ellipsoid unless geomUseEGM is enabled
 let geomUseEGM = false; // use EGM96 for displaying geometric altitudes (extra load time!)
 let baroUseQNH = false;
+// Automatically set the altimeter (for baroUseQNH) from a METAR JSON file written by
+// metar-altimeter.sh (run from cron). Set to null to disable.
+let altimeterAutoUrl = 'globe_history/altimeter.json';
+// how often (seconds) the page re-reads that file
+let altimeterAutoRefresh = 300;
 
 let windLabelsSlim = false;
 let showLabelUnits = true;
