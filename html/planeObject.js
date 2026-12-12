@@ -1993,7 +1993,7 @@ function altitudeLines (segment) {
                 new ol.style.Style({
                     stroke: new ol.style.Stroke({
                         color: 'black',
-                        width: 2 * newWidth * 0.3,
+                        width: 2 * newWidth * trailWidth * 0.3,
                         lineJoin: join,
                         lineCap: cap,
                     })
@@ -2001,7 +2001,7 @@ function altitudeLines (segment) {
                 new ol.style.Style({
                     stroke: new ol.style.Stroke({
                         color: color,
-                        width: 2 * newWidth,
+                        width: 2 * newWidth * trailWidth,
                         lineDash: [10, 20 + 3 * newWidth],
                         lineDashOffset: 5,
                         lineJoin: join,
