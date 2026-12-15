@@ -4085,6 +4085,45 @@ function noteAcasRa(plane, ra) {
     }
 }
 
+// The binCraft / zstd feed the page normally loads has no ACAS RA field;
+// readsb only writes acas_ra into aircraft.json. So in binCraft/zstd mode poll
+// aircraft.json every acasPollSeconds (config.js, default 2) and feed any
+// acas_ra entries to noteAcasRa. Only parsed when it actually contains acas_ra.
+let acasPollPending = false;
+
+function acasPollJson() {
+    if (acasPollPending || document.hidden || !(binCraft || zstd) || !g.planes
+        || globeIndex || uuid != null || filterUuid || replay) {
+        return;
+    }
+    acasPollPending = true;
+    jQuery.ajax({ url: 'data/aircraft.json?' + Date.now(), dataType: 'text', timeout: 10000 })
+        .done(function(text) {
+            if (text.indexOf('"acas_ra"') === -1) {
+                return;
+            }
+            let data;
+            try {
+                data = JSON.parse(text);
+            } catch (e) {
+                return;
+            }
+            for (const ac of (data.aircraft || [])) {
+                if (!ac.acas_ra || !ac.hex) {
+                    continue;
+                }
+                const plane = g.planes[ac.hex];
+                if (plane) {
+                    noteAcasRa(plane, ac.acas_ra);
+                }
+            }
+        })
+        .always(function() {
+            acasPollPending = false;
+        });
+}
+setInterval(acasPollJson, ((typeof acasPollSeconds === 'number') ? acasPollSeconds : 2) * 1000);
+
 // Audible alert. config.js options: acasSound = false; to turn it off,
 // acasSoundIntervalSeconds = 45; to change how often it repeats.
 // Browsers only allow sound after the first click or key press on the page,
