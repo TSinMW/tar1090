@@ -4113,6 +4113,8 @@ function acasPollJson() {
                     continue;
                 }
                 const plane = g.planes[ac.hex];
+                console.log('ACAS RA from aircraft.json: ' + ac.hex
+                    + (plane ? '' : ' (not on map)'), ac.acas_ra);
                 if (plane) {
                     noteAcasRa(plane, ac.acas_ra);
                 }
