@@ -1028,7 +1028,7 @@ PlaneObject.prototype.updateIcon = function() {
         } else {
             tagAltText = Math.max(0, Math.round(tagAlt / 100)).toString().padStart(3, '0'); // hundreds of feet, 3 digits, e.g. 4500 ft -> 045
         }
-        let tagSpdText = (this.speed == null || isNaN(this.speed)) ? '?' : Math.round(this.speed / 10).toString(); // tens of knots, e.g. 250 kt -> 25
+        let tagSpdText = (this.speed == null || isNaN(this.speed)) ? '?' : Math.round(this.speed / 10).toString().padStart(2, '0'); // tens of knots, 2 digits, e.g. 250 kt -> 25, 70 kt -> 07
         // CUSTOM: altitude alternates with the aircraft type (labelTypePhase flipped by labelAltTypeToggle in script.js).
         // Both are padded to the same pixel width (at least 4 digits) so the label doesn't change width.
         if (labelAltTypeSeconds > 0 && this.icaoType) {
