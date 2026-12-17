@@ -476,6 +476,9 @@ let jaeroLabel = "ADS-C"; // relabel the ADS-C data if used for other purposes (
 
 let seenTimeout = 58; // in seconds
 let seenTimeoutMlat = 58; // in seconds
+// CUSTOM: hide an aircraft's map icon when its position is older than this (seconds), 0 = never
+// (the aircraft stays in the table while it is still heard)
+let positionTimeout = 60;
 
 let darkModeDefault = true; // turn on dark mode by default (change in browser possible)
 

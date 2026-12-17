@@ -414,6 +414,7 @@ HideCols = [
 
 //seenTimeout = 58; // in seconds
 //seenTimeoutMlat = 58; // in seconds
+// positionTimeout = 60; // hide map icon when the position is older than this (seconds), 0 = never
 
 //tableInView = false; // only show aircraft in current view (V button)
 

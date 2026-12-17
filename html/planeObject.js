@@ -1865,7 +1865,11 @@ PlaneObject.prototype.clearMarker = function() {
 
 // Update our marker on the map
 PlaneObject.prototype.updateMarker = function(moved) {
-    if (!this.visible || this.position == null || (pTracks && (SelectedAllPlanes || !this.selected))) {
+    // CUSTOM: hide the icon of an aircraft whose position is older than positionTimeout seconds
+    // (it is still heard, so it stays in the table), unless selected or in an ACAS alert
+    const stalePos = positionTimeout > 0 && !globeIndex && this.dataSource != 'adsc' && this.dataSource != 'ais'
+        && this.seen_pos > positionTimeout && !this.selected && !acasInvolved(this);
+    if (!this.visible || this.position == null || stalePos || (pTracks && (SelectedAllPlanes || !this.selected))) {
         if (this.markerDrawn)
             this.clearMarker();
         return;
