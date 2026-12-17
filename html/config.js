@@ -386,6 +386,7 @@ HideCols = [
 // altimeterAutoUrl = 'globe_history/altimeter.json'; // METAR altimeter file from metar-altimeter.sh, null to disable
 // altimeterAutoRefresh = 300; // seconds between re-reads of that file
 // metarBox = true; // show the latest full METAR in the map's top-left corner, false to hide
+// labelAltTypeSeconds = 2; // label line 2 alternates altitude / aircraft type every N seconds, 0 = altitude only
 
 // windLabelsSlim = false;
 // showLabelUnits = true;

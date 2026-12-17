@@ -108,6 +108,8 @@ let bgFill = null;
 // CUSTOM: blinking labels for aircraft squawking IDENT (see identBlink below and updateIcon in planeObject.js)
 let identBgFill = null;
 let identBlinkOn = false;
+// CUSTOM: label line 2 alternates altitude / aircraft type (see labelAltTypeToggle below)
+let labelTypePhase = false;
 let legSel = -1;
 let geoMag = null;
 let solidT = false;
@@ -2155,6 +2157,44 @@ function identBlink() {
     }
 }
 
+// CUSTOM: flip label line 2 between altitude and aircraft type, every labelAltTypeSeconds
+function labelAltTypeToggle() {
+    labelTypePhase = !labelTypePhase;
+    for (let i = 0; i < g.planesOrdered.length; ++i) {
+        const plane = g.planesOrdered[i];
+        if (plane.icaoType && plane.markerDrawn) {
+            plane.updateMarker(false);
+        }
+    }
+}
+
+// CUSTOM: pixel width of a label string in the current label font (cached)
+const labelWidthCache = new Map();
+let labelWidthCtx = null;
+let labelWidthFont = null;
+function labelTextWidth(text) {
+    if (!labelWidthCtx) {
+        labelWidthCtx = document.createElement('canvas').getContext('2d');
+    }
+    if (labelWidthFont !== labelFont) {
+        labelWidthFont = labelFont;
+        labelWidthCache.clear();
+        labelWidthCtx.font = labelFont;
+    }
+    let w = labelWidthCache.get(text);
+    if (w === undefined) {
+        w = labelWidthCtx.measureText(text).width;
+        labelWidthCache.set(text, w);
+    }
+    return w;
+}
+// pad text (of width w) with trailing hair spaces until it is about target pixels wide
+function labelPadToWidth(text, w, target) {
+    const hair = labelTextWidth('\u200a') || 1;
+    const n = Math.max(0, Math.round((target - w) / hair));
+    return n ? text + '\u200a'.repeat(n) : text;
+}
+
 let timers = {};
 let timersActive = false;
 function clearIntervalTimers(arg) {
@@ -2197,6 +2237,11 @@ function setIntervalTimers() {
     timers.checkMove = setInterval(checkMovement, 50);
     timers.everySecond = setInterval(everySecond, 850);
     timers.identBlink = setInterval(identBlink, 500);
+    if (labelAltTypeSeconds > 0) {
+        timers.labelAltType = setInterval(labelAltTypeToggle, labelAltTypeSeconds * 1000);
+    } else {
+        labelTypePhase = false;
+    }
 
     //timers.reaper = setInterval(reaper, 40000);
 

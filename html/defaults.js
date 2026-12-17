@@ -451,6 +451,8 @@ let altimeterAutoUrl = 'globe_history/altimeter.json';
 let altimeterAutoRefresh = 300;
 // show the latest full METAR from that file in the map's top-left corner
 let metarBox = true;
+// aircraft labels: line 2 alternates altitude and aircraft type every this many seconds, 0 = altitude only
+let labelAltTypeSeconds = 2;
 
 let windLabelsSlim = false;
 let showLabelUnits = true;

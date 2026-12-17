@@ -1029,6 +1029,16 @@ PlaneObject.prototype.updateIcon = function() {
             tagAltText = Math.max(0, Math.round(tagAlt / 100)).toString().padStart(3, '0'); // hundreds of feet, 3 digits, e.g. 4500 ft -> 045
         }
         let tagSpdText = (this.speed == null || isNaN(this.speed)) ? '?' : Math.round(this.speed / 10).toString(); // tens of knots, e.g. 250 kt -> 25
+        // CUSTOM: altitude alternates with the aircraft type (labelTypePhase flipped by labelAltTypeToggle in script.js).
+        // Both are padded to the same pixel width (at least 4 digits) so the label doesn't change width.
+        if (labelAltTypeSeconds > 0 && this.icaoType) {
+            const altW = labelTextWidth(tagAltText);
+            const typeW = labelTextWidth(this.icaoType);
+            const target = Math.max(altW, typeW, labelTextWidth('0000'));
+            tagAltText = labelTypePhase
+                ? labelPadToWidth(this.icaoType, typeW, target)
+                : labelPadToWidth(tagAltText, altW, target);
+        }
         labelText = tagCallsign + '\n' + tagAltText + ' ' + tagSpdText;
         // route line when route lookup is on and a route is known
         if (useRouteAPI && this.dataSource != "ais" && this.routeString)
