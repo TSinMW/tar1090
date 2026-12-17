@@ -940,6 +940,28 @@ input{
   grid-area: speedHint;
 }
 
+/* CUSTOM: latest full METAR in the map's top-left corner (see fetchAltimeterAuto in script.js) */
+#metar_box {
+    position: absolute;
+    left: calc(6px * var(--SCALE));
+    top: calc(6px * var(--SCALE));
+    max-width: calc(100% - 160px * var(--SCALE));
+    z-index: 9;
+    background-color: var(--BGCOLOR1);
+    color: var(--TXTCOLOR2);
+    border: calc(1px * var(--SCALE)) solid #888888;
+    border-radius: calc(4px * var(--SCALE));
+    padding: calc(3px * var(--SCALE)) calc(6px * var(--SCALE));
+    font-family: monospace;
+    font-size: calc(13px * var(--SCALE));
+    line-height: 1.3;
+    opacity: 0.9;
+    box-shadow: calc(2px * var(--SCALE)) calc(2px * var(--SCALE)) calc(6px * var(--SCALE)) #444444;
+}
+#metar_box.metar_old {
+    color: #a00000;
+}
+
 /* CUSTOM: blinking ACAS RA alert boxes (see refreshAcasAlerts in script.js) */
 #acas_alerts {
     position: absolute;

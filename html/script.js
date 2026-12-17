@@ -9808,6 +9808,18 @@ function fetchAltimeterAuto() {
         }
         jQuery('#altimeter_auto_status').updateText(status);
         jQuery('#altimeter_auto_wrap').attr('title', data.rawOb || '');
+        // CUSTOM: full METAR box in the map's top-left corner, red when over 3 hours old
+        const metarEl = document.getElementById('metar_box');
+        if (metarEl) {
+            if (metarBox && data.rawOb) {
+                metarEl.textContent = data.rawOb;
+                metarEl.title = status.includes('(old)') ? 'METAR is over 3 hours old' : '';
+                metarEl.classList.toggle('metar_old', status.includes('(old)'));
+                metarEl.classList.remove('hidden');
+            } else {
+                metarEl.classList.add('hidden');
+            }
+        }
         if (!altimeterAuto)
             return;
         const current = parseFloat(jQuery('#altimeter_input').val());
@@ -9817,8 +9829,10 @@ function fetchAltimeterAuto() {
         }
     })
     .fail(function(jqXHR) {
-        if (jqXHR.status == 404)
+        if (jqXHR.status == 404) {
             jQuery('#altimeter_auto_wrap').addClass('hidden');
+            jQuery('#metar_box').addClass('hidden');
+        }
     });
 }
 

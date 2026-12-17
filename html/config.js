@@ -385,6 +385,7 @@ HideCols = [
 // baroUseQNH = false;
 // altimeterAutoUrl = 'globe_history/altimeter.json'; // METAR altimeter file from metar-altimeter.sh, null to disable
 // altimeterAutoRefresh = 300; // seconds between re-reads of that file
+// metarBox = true; // show the latest full METAR in the map's top-left corner, false to hide
 
 // windLabelsSlim = false;
 // showLabelUnits = true;

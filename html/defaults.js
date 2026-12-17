@@ -449,6 +449,8 @@ let baroUseQNH = false;
 let altimeterAutoUrl = 'globe_history/altimeter.json';
 // how often (seconds) the page re-reads that file
 let altimeterAutoRefresh = 300;
+// show the latest full METAR from that file in the map's top-left corner
+let metarBox = true;
 
 let windLabelsSlim = false;
 let showLabelUnits = true;
