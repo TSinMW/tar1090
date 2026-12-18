@@ -945,7 +945,8 @@ input{
     position: absolute;
     left: calc(6px * var(--SCALE));
     top: calc(6px * var(--SCALE));
-    max-width: calc(100% - 160px * var(--SCALE));
+    max-width: min(60vw, calc(100% - 160px * var(--SCALE))); /* at most 60% of the window, and clear of the buttons */
+    box-sizing: border-box;
     z-index: 9;
     background-color: var(--BGCOLOR1);
     color: var(--TXTCOLOR2);
