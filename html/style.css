@@ -963,6 +963,36 @@ input{
     color: #a00000;
 }
 
+/* CUSTOM: runway visual range chart in the map's bottom-left corner (see fetchRvr in script.js) */
+#rvr_box {
+    position: absolute;
+    left: 8px; /* moved right of the aircraft info block together with the scale line */
+    bottom: calc(52px * var(--SCALE));
+    z-index: 9;
+    background-color: var(--BGCOLOR1);
+    color: var(--TXTCOLOR2);
+    border: calc(1px * var(--SCALE)) solid #888888;
+    border-radius: calc(4px * var(--SCALE));
+    padding: calc(3px * var(--SCALE)) calc(6px * var(--SCALE));
+    font-family: monospace;
+    font-size: calc(12px * var(--SCALE));
+    line-height: 1.3;
+    opacity: 0.9;
+    box-shadow: calc(2px * var(--SCALE)) calc(2px * var(--SCALE)) calc(6px * var(--SCALE)) #444444;
+}
+#rvr_canvas {
+    display: block;
+    width: calc(280px * var(--SCALE));
+    height: calc(60px * var(--SCALE));
+}
+#rvr_title.rvr_old {
+    color: #a00000;
+}
+#rvr_legend span {
+    margin-right: 0.8em;
+    white-space: nowrap;
+}
+
 /* CUSTOM: blinking ACAS RA alert boxes (see refreshAcasAlerts in script.js) */
 #acas_alerts {
     position: absolute;

@@ -451,6 +451,13 @@ let altimeterAutoUrl = 'globe_history/altimeter.json';
 let altimeterAutoRefresh = 300;
 // show the latest full METAR from that file in the map's top-left corner
 let metarBox = true;
+// Runway visual range chart in the map's bottom-left corner, from the JSON file written by
+// rvr-poll.sh (run from cron every 3 minutes). Set to null to disable.
+let rvrUrl = 'globe_history/rvr.json';
+// how often (seconds) the page re-reads that file
+let rvrRefresh = 180;
+// hours of history shown in the chart
+let rvrHours = 3;
 // aircraft labels: line 2 alternates altitude and aircraft type every this many seconds, 0 = altitude only
 let labelAltTypeSeconds = 2;
 

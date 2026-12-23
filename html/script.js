@@ -1340,6 +1340,7 @@ function earlyInitPage() {
     jQuery("#altimeter_set_standard").click(onAltimeterSetStandard);
     jQuery("#altimeter_set_selected").click(onAltimeterSetSelected);
     initAltimeterAuto();
+    initRvr();
 
     // Set up altitude filter button event handlers and validation options
     jQuery("#altitude_filter_form").submit(onFilterByAltitude);
@@ -5377,7 +5378,7 @@ function adjustInfoBlock() {
     }
     jQuery('#selected_infoblock').css("width", infoBlockWidth * globalScale + 'px');
 
-    jQuery('.ol-scale-line, #zoomLevel').css('left', (infoBlockWidth * globalScale + 8) + 'px');
+    jQuery('.ol-scale-line, #zoomLevel, #rvr_box').css('left', (infoBlockWidth * globalScale + 8) + 'px');
     jQuery('#replayBar').css('left', (infoBlockWidth * globalScale + 8) + 'px');
 
     if (SelectedPlane && toggles['enableInfoblock'].state) {
@@ -5403,7 +5404,7 @@ function adjustInfoBlock() {
             jQuery("#sidebar_container").css('margin-left', '0');
         //jQuery('#sidebar_canvas').css('margin-bottom', 0);
 
-        jQuery('.ol-scale-line, #zoomLevel').css('left', '8px');
+        jQuery('.ol-scale-line, #zoomLevel, #rvr_box').css('left', '8px');
         jQuery('#replayBar').css('left', '0px');
         jQuery('#credits').css('bottom', '');
         jQuery('#credits').css('left', '');
@@ -9879,6 +9880,200 @@ function fetchAltimeterAuto() {
             jQuery('#metar_box').addClass('hidden');
         }
     });
+}
+
+// CUSTOM: runway visual range chart in the map's bottom-left corner.
+// Reads the rolling history written by rvr-poll.sh (cron, every 3 minutes).
+let rvrTimer = null;
+let rvrData = null;
+const rvrColors = ['#1f77b4', '#d62728', '#2ca02c', '#ff7f0e', '#9467bd', '#8c564b'];
+function initRvr() {
+    if (!rvrUrl)
+        return;
+    fetchRvr();
+    rvrTimer = setInterval(fetchRvr, Math.max(60, rvrRefresh) * 1000);
+    window.addEventListener('resize', drawRvr);
+}
+function fetchRvr() {
+    jQuery.ajax({ url: rvrUrl, dataType: 'json', cache: false, timeout: 15000 })
+    .done(function(data) {
+        if (!data || !Array.isArray(data.samples) || !data.samples.length) {
+            jQuery('#rvr_box').addClass('hidden');
+            return;
+        }
+        rvrData = data;
+        jQuery('#rvr_box').removeClass('hidden');
+        drawRvr();
+    })
+    .fail(function(jqXHR) {
+        if (jqXHR.status == 404)
+            jQuery('#rvr_box').addClass('hidden');
+    });
+}
+function rvrFmt(ft, code) {
+    if (ft == null)
+        return '---';
+    return (code || '') + ft;
+}
+function rvrUtc(t) {
+    const d = new Date(t * 1000);
+    return d.getUTCHours().toString().padStart(2, '0') + d.getUTCMinutes().toString().padStart(2, '0') + 'Z';
+}
+function drawRvr() {
+    const data = rvrData;
+    const canvas = document.getElementById('rvr_canvas');
+    if (!data || !canvas || jQuery('#rvr_box').hasClass('hidden'))
+        return;
+    const samples = data.samples;
+    const last = samples[samples.length - 1];
+
+    // runways, in a stable order (numeric, then L/C/R)
+    const rwySet = new Set();
+    for (const s of samples)
+        for (const r in (s.rwy || {}))
+            rwySet.add(r);
+    const rwys = Array.from(rwySet).sort((a, b) => (parseInt(a) - parseInt(b)) || a.localeCompare(b));
+    const color = {};
+    rwys.forEach((r, i) => { color[r] = rvrColors[i % rvrColors.length]; });
+
+    // title: time of the latest sample; legend: latest touchdown / rollout per runway
+    const ageMin = (Date.now() / 1000 - (data.updated || last.t)) / 60;
+    const old = ageMin > 15 || last.link != 'ok';
+    let title = (data.airport || '') + ' RVR ' + rvrUtc(last.t);
+    if (old)
+        title += ' (old)';
+    const titleEl = document.getElementById('rvr_title');
+    titleEl.textContent = title;
+    titleEl.classList.toggle('rvr_old', old);
+    titleEl.title = old ? 'RVR data is not current (last update ' + Math.round(ageMin) + ' min ago, link ' + last.link + ')' : '';
+
+    const legend = document.getElementById('rvr_legend');
+    legend.textContent = '';
+    for (const r of rwys) {
+        const v = (last.rwy || {})[r];
+        const span = document.createElement('span');
+        span.style.color = color[r];
+        let txt = r + ' ';
+        if (!v) {
+            txt += 'n/a';
+        } else {
+            txt += rvrFmt(v.td, v.tdC) + '/' + rvrFmt(v.ro, v.roC);
+            if (v.stale) txt += ' stale';
+            span.title = 'RWY ' + r + ' touchdown ' + rvrFmt(v.td, v.tdC) + (v.tdTr ? ' ' + v.tdTr : '')
+                + ', rollout ' + rvrFmt(v.ro, v.roC) + (v.roTr ? ' ' + v.roTr : '')
+                + (v.edge != null ? ', edge lights ' + v.edge : '')
+                + (v.cl != null ? ', centerline lights ' + v.cl : '');
+        }
+        span.textContent = txt;
+        legend.appendChild(span);
+    }
+    const key = document.createElement('span');
+    key.textContent = '(TD/RO ft)';
+    key.title = 'solid line touchdown, dotted rollout';
+    legend.appendChild(key);
+
+    // canvas, sized to its CSS box at device resolution
+    const dpr = window.devicePixelRatio || 1;
+    const cssW = canvas.clientWidth, cssH = canvas.clientHeight;
+    if (!cssW || !cssH)
+        return;
+    canvas.width = Math.round(cssW * dpr);
+    canvas.height = Math.round(cssH * dpr);
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, cssW, cssH);
+
+    const style = getComputedStyle(document.getElementById('rvr_box'));
+    const fg = style.color;
+    const fontPx = parseFloat(style.fontSize) * 0.85;
+    ctx.font = fontPx + 'px monospace';
+
+    const padL = ctx.measureText('6000').width + 4, padR = 4, padT = fontPx * 0.6, padB = fontPx + 2;
+    const w = cssW - padL - padR, h = cssH - padT - padB;
+    const tEnd = Math.max(last.t, Date.now() / 1000);
+    const tStart = tEnd - rvrHours * 3600;
+    let yMax = 6000;
+    for (const s of samples)
+        for (const r in (s.rwy || {}))
+            for (const f of ['td', 'ro'])
+                if (s.rwy[r][f] > yMax) yMax = Math.ceil(s.rwy[r][f] / 1000) * 1000;
+    const X = t => padL + (t - tStart) / (tEnd - tStart) * w;
+    const Y = ft => padT + h - ft / yMax * h;
+
+    // grid and axis labels
+    ctx.lineWidth = 1;
+    ctx.fillStyle = fg;
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'right';
+    for (let ft = 0; ft <= yMax; ft += 1000) {
+        ctx.strokeStyle = fg;
+        ctx.globalAlpha = ft == 0 ? 0.6 : 0.15;
+        ctx.beginPath();
+        ctx.moveTo(padL, Math.round(Y(ft)) + 0.5);
+        ctx.lineTo(padL + w, Math.round(Y(ft)) + 0.5);
+        ctx.stroke();
+        ctx.globalAlpha = 0.8;
+        if (ft % 3000 == 0) // 0, 3000, 6000: every 2000 would crowd the short chart
+            ctx.fillText(String(ft), padL - 3, Y(ft));
+    }
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    const step = rvrHours > 6 ? Math.ceil(rvrHours / 6) * 3600 : 3600;
+    for (let t = Math.ceil(tStart / step) * step; t <= tEnd; t += step) {
+        ctx.globalAlpha = 0.15;
+        ctx.beginPath();
+        ctx.moveTo(Math.round(X(t)) + 0.5, padT);
+        ctx.lineTo(Math.round(X(t)) + 0.5, padT + h);
+        ctx.stroke();
+        ctx.globalAlpha = 0.8;
+        ctx.fillText(new Date(t * 1000).getUTCHours().toString().padStart(2, '0') + 'Z', X(t), padT + h + 2);
+    }
+    ctx.globalAlpha = 1;
+
+    // one line per runway and sensor; gaps where samples are missing or stale
+    const gap = Math.max(60, rvrRefresh) * 2.5;
+    const dashes = { td: [], ro: [1.5, 2.5] };
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(padL, 0, w + padR, cssH);
+    ctx.clip();
+    ctx.lineWidth = 1.8;
+    ctx.lineJoin = 'round';
+    for (const r of rwys) {
+        for (const f of ['ro', 'td']) {
+            ctx.strokeStyle = color[r];
+            ctx.setLineDash(dashes[f]);
+            ctx.beginPath();
+            let prevT = null, n = 0, lone = null;
+            for (const s of samples) {
+                if (s.t < tStart - gap)
+                    continue;
+                const v = s.rwy && s.rwy[r];
+                const ft = (v && !v.stale && s.link == 'ok') ? v[f] : null;
+                if (ft == null) {
+                    prevT = null;
+                    continue;
+                }
+                if (prevT == null || s.t - prevT > gap) {
+                    ctx.moveTo(X(s.t), Y(ft));
+                    lone = [X(s.t), Y(ft)];
+                } else {
+                    ctx.lineTo(X(s.t), Y(ft));
+                    lone = null;
+                }
+                prevT = s.t;
+                n++;
+            }
+            if (n) ctx.stroke();
+            if (lone && f == 'td') { // a single point has no line: draw a dot
+                ctx.fillStyle = color[r];
+                ctx.beginPath();
+                ctx.arc(lone[0], lone[1], 2, 0, 2 * Math.PI);
+                ctx.fill();
+            }
+        }
+    }
+    ctx.restore();
 }
 
 // Using formula from: https://www.weather.gov/media/epz/wxcalc/pressureAltitude.pdf
