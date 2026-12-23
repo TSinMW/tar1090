@@ -465,8 +465,8 @@ let rvrMaxVisSM = 1.5;
 // from swim.vncrcc.org, through swim-proxy.py on this host (the API sends no CORS header).
 // Set to null to disable. The callsign is appended.
 let swimTrackUrl = 'http://' + window.location.hostname + ':8092/track/';
-// how often (seconds) to refresh the details while an aircraft stays selected
-let swimRefresh = 60;
+// seconds between refreshes while an aircraft stays selected; 0 = fetch once per selection only
+let swimRefresh = 0;
 // aircraft labels: line 2 alternates altitude and aircraft type every this many seconds, 0 = altitude only
 let labelAltTypeSeconds = 2;
 

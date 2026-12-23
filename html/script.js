@@ -3636,6 +3636,7 @@ function refreshSelected() {
     }
 
     if (!selected) {
+        swimDeselect(); // CUSTOM: next selection fetches SWIM details again
         if (somethingSelected) {
             adjustInfoBlock();
             buttonActive('#F', FollowSelected);
@@ -10163,6 +10164,7 @@ initialize();
 // CUSTOM: flight details for the selected aircraft from swim.vncrcc.org (via swim-proxy.py),
 // shown in the info block. Only what the info block doesn't already show: callsign,
 // registration, type, position, speed and altitude are left out.
+let swimKey = null;        // "hex callsign" of the selection the data was fetched for
 let swimCallsign = null;   // callsign the shown / pending data belongs to
 let swimData = null;
 let swimFetchedAt = 0;
@@ -10174,20 +10176,29 @@ function swimCheckSelected(selected) {
         return;
     const cs = (selected && selected.flight) ? selected.flight.trim().toUpperCase() : '';
     if (!/^[A-Z0-9]{2,8}$/.test(cs)) {
+        swimKey = null;
         swimCallsign = null;
         swimData = null;
         jQuery('#swim_section').addClass('hidden');
         return;
     }
-    if (cs != swimCallsign) {
+    // one request per selection: when a different aircraft (or callsign) is selected, or the
+    // same one again after deselecting; refreshed while selected only if swimRefresh > 0
+    const key = selected.icao + ' ' + cs;
+    if (key != swimKey) {
+        swimKey = key;
         swimCallsign = cs;
         swimData = null;
         swimError = null;
-        swimFetchedAt = 0;
         renderSwim(selected);
-    }
-    if (!swimPending && Date.now() - swimFetchedAt > Math.max(15, swimRefresh) * 1000)
         fetchSwim(cs);
+    } else if (swimRefresh > 0 && !swimPending && Date.now() - swimFetchedAt > Math.max(15, swimRefresh) * 1000) {
+        fetchSwim(cs);
+    }
+}
+function swimDeselect() {
+    swimKey = null;
+    swimCallsign = null;
 }
 function fetchSwim(cs) {
     swimPending = true;
