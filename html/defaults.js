@@ -474,7 +474,7 @@ let windLabelsSlim = false;
 let showLabelUnits = true;
 
 let wideInfoBlock = false;
-let baseInfoBlockWidth = 200;
+let baseInfoBlockWidth = 266; // CUSTOM: 33% wider than upstream (200) for the SWIM details
 
 // enable DWD Radolan (NEXRAD like weather for Germany)
 let enableDWD = true;

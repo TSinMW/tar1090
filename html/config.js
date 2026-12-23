@@ -398,7 +398,7 @@ HideCols = [
 // showLabelUnits = true;
 //
 // wideInfoBlock = false;
-// baseInfoBlockWidth = 200;
+// baseInfoBlockWidth = 266;
 
 //enableDWD = true;
 

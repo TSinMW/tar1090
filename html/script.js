@@ -5374,7 +5374,7 @@ function setPhotoHtml(source) {
 
 function adjustInfoBlock() {
     if (wideInfoBlock ) {
-        infoBlockWidth = baseInfoBlockWidth + 40;
+        infoBlockWidth = baseInfoBlockWidth + Math.round(baseInfoBlockWidth * 0.2);
     } else {
         infoBlockWidth = baseInfoBlockWidth;
     }
@@ -10303,15 +10303,6 @@ function renderSwim(selected) {
             fp.alternate ? 'alt ' + fp.alternate : null], '  '));
     if (tf.diversion)
         row('Diversion', typeof tf.diversion == 'object' ? JSON.stringify(tf.diversion) : String(tf.diversion), { alert: true });
-    row('Flight', swimJoin([
-        fp.rules || (tais && tais.rules), fp.flightType || tf.userCategory,
-        fp.wake ? 'wake ' + fp.wake : null,
-        fp.equip ? '/' + fp.equip : (tf.equipmentQualifier ? '/' + tf.equipmentQualifier : null),
-        fp.oper && fp.oper != (swimCallsign || '').slice(0, 3) ? 'oper ' + fp.oper : null]));
-    const sid = tf.dpName ? tf.dpName + (tf.dpTransitionFix ? '.' + tf.dpTransitionFix : '') : null;
-    const star = (tf.star || fp.star) ? (tf.starTransitionFix ? tf.starTransitionFix + '.' : '') + (tf.star || fp.star) : null;
-    if (sid || star)
-        row('SID/STAR', swimJoin([sid || '—', star || '—'], ' / '));
     const route = fp.route || tf.route;
     if (route) {
         const amended = fp.originalRoute && fp.originalRoute != fp.route;
@@ -10328,12 +10319,7 @@ function renderSwim(selected) {
         assigned = swimAlt(fp.assignedAlt != null ? fp.assignedAlt : tf.assignedAlt);
     row('Altitude', swimJoin([
         assigned ? 'assigned ' + assigned : null,
-        fp.interimAlt != null ? 'interim ' + swimAlt(fp.interimAlt) : null,
-        (fp.reqAlt || tf.requestedAlt) ? 'filed ' + swimAlt(fp.reqAlt || tf.requestedAlt) : null]));
-    const reqSpd = fp.reqSpeed || tf.filedTas;
-    row('Filed speed', swimJoin([
-        reqSpd ? (reqSpd < 5 ? 'M' + reqSpd : reqSpd + ' kt TAS') : null,
-        tf.filedMach && tf.filedMach != reqSpd ? 'M' + tf.filedMach : null]));
+        fp.interimAlt != null ? 'interim ' + swimAlt(fp.interimAlt) : null]));
     // squawk: only when the assigned code differs from what the transponder is sending
     if (fp.assignedSquawk && selected && selected.squawk && fp.assignedSquawk != selected.squawk)
         row('Assigned sqk', fp.assignedSquawk + ' (transmitting ' + selected.squawk + ')', { alert: true });
@@ -10371,12 +10357,6 @@ function renderSwim(selected) {
         .map(k => k + ' ' + freqs[k]);
     if (otherFreqs.length)
         row('Freqs', otherFreqs.join(', '));
-    if (fp.coordFix)
-        row('Coord fix', swimJoin([fp.coordFix, swimZ(fp.coordTime)], ' '));
-    const nextCenters = (tf.centers || []).filter(c => c.time && new Date(c.time) > now)
-        .map(c => c.name + ' ' + swimZ(c.time));
-    if (nextCenters.length)
-        row('Next centers', nextCenters.join(', '));
     const nextSectors = (tf.sectors || []).filter(c => c.time && new Date(c.time) > now).slice(0, 3)
         .map(c => c.name + ' ' + swimZ(c.time));
     if (nextSectors.length)
@@ -10397,21 +10377,12 @@ function renderSwim(selected) {
         delayMin ? (delayMin > 0 ? '+' : '') + delayMin + ' min' : null,
         tf.airlineOnTime ? (new Date(tf.airlineOnTime) > now ? 'est on ' : 'on ') + swimZ(tf.airlineOnTime) : null,
         tf.airlineInTime ? (new Date(tf.airlineInTime) > now ? 'est in ' : 'in ') + swimZ(tf.airlineInTime) : null]));
-    if (tf.arrFix)
-        row('Arrival fix', swimJoin([tf.arrFix, swimZ(tf.arrivalFixTime)], ' '));
     const edct = d.edct || fp.edct;
     if (edct)
         row('EDCT', typeof edct == 'object' ? swimJoin([swimZ(edct.edct || edct.time) || '', edct.program, edct.reason]) || JSON.stringify(edct) : (swimZ(edct) || String(edct)), { alert: true });
 
-    // --- TBFM metering
+    // --- TBFM landing runway
     if (tb) {
-        const meterFix = tb.meterFix || tb.holdPoint;
-        const sta = tb.chain ? (tb.chain.find(c => c.point == meterFix) || {}) : {};
-        row('Metering', swimJoin([
-            meterFix ? meterFix + (sta.sta ? ' STA ' + swimZ(sta.sta) : '') : null,
-            tb.delayMin != null ? 'delay ' + tb.delayMin + ' min' : null,
-            tb.status && tb.status != 'TRACKED' ? tb.status.toLowerCase() : null,
-            tb.frozen ? 'frozen' : null]), { alert: tb.delayMin >= 5 });
         row('Landing', swimJoin([
             tb.rwy ? 'rwy ' + tb.rwy : null,
             tb.cfg && tb.cfg != tb.rwy ? tb.cfg : null,
@@ -10473,23 +10444,8 @@ function renderSwim(selected) {
     if (pdcGate)
         row('Gate', pdcGate);
 
-    // --- equipment / remarks
-    row('Equipment', swimJoin([
-        fp.pbn ? 'PBN ' + fp.pbn : null,
-        fp.nav ? 'NAV ' + fp.nav : null,
-        fp.comm ? 'COM ' + fp.comm : null,
-        fp.surv ? 'SUR ' + fp.surv : null,
-        fp.dataLink ? 'DAT ' + fp.dataLink : null,
-        fp.otherSurv, fp.otherDataLink, fp.otherNav, fp.otherComm,
-        fp.selcal ? 'SELCAL ' + fp.selcal : null], '  '), { mono: true });
-    if (fp.eet)
-        row('EET', fp.eet, { mono: true, title: 'Estimated elapsed time to each FIR boundary (HHMM)' });
+    // --- remarks
     if (fp.remarks)
         row('Remarks', fp.remarks.replace(/^\|/, ''), { mono: true });
 
-    // --- latest handoff events
-    const ho = (d.handoffHistory || []).slice(0, 3)
-        .map(h => swimZ(h.time) + ' ' + (h.center || '') + ' ' + (h.summary || h.source || ''));
-    if (ho.length)
-        row('Handoffs', ho.join('; '));
 }
