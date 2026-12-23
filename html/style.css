@@ -993,6 +993,41 @@ input{
     white-space: nowrap;
 }
 
+/* CUSTOM: SWIM flight details in the aircraft info block (see refreshSwim in script.js) */
+#swim_section {
+    font-size: calc(12px * var(--SCALE));
+}
+#swim_header {
+    font-weight: bold;
+    margin-bottom: 2px;
+}
+#swim_header .swim_status {
+    font-weight: normal;
+    opacity: 0.7;
+}
+#swim_table {
+    border-collapse: collapse;
+    width: 100%;
+}
+#swim_table td {
+    vertical-align: top;
+    padding: 1px 4px 1px 0;
+}
+#swim_table td.swim_label {
+    white-space: nowrap;
+    opacity: 0.75;
+}
+#swim_table td.swim_value {
+    word-break: break-word;
+}
+#swim_table .swim_mono {
+    font-family: monospace;
+}
+#swim_table .swim_alert {
+    color: #c00000;
+    font-weight: bold;
+}
+
 /* CUSTOM: blinking ACAS RA alert boxes (see refreshAcasAlerts in script.js) */
 #acas_alerts {
     position: absolute;

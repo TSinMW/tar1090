@@ -461,6 +461,12 @@ let rvrHours = 3;
 // show the RVR chart only while the METAR (altimeterAutoUrl) visibility is below this many
 // statute miles; null = always show
 let rvrMaxVisSM = 1.5;
+// Flight details (flight plan, ATC sector, metering, clearance) for the selected aircraft
+// from swim.vncrcc.org, through swim-proxy.py on this host (the API sends no CORS header).
+// Set to null to disable. The callsign is appended.
+let swimTrackUrl = 'http://' + window.location.hostname + ':8092/track/';
+// how often (seconds) to refresh the details while an aircraft stays selected
+let swimRefresh = 60;
 // aircraft labels: line 2 alternates altitude and aircraft type every this many seconds, 0 = altitude only
 let labelAltTypeSeconds = 2;
 

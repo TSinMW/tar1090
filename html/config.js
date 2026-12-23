@@ -390,6 +390,8 @@ HideCols = [
 // rvrRefresh = 180; // seconds between re-reads of that file
 // rvrHours = 3; // hours of RVR history shown in the chart
 // rvrMaxVisSM = 1.5; // show the RVR chart only while METAR visibility is below this (SM); null = always
+// swimTrackUrl = 'http://' + window.location.hostname + ':8092/track/'; // SWIM flight details via swim-proxy.py; null to disable
+// swimRefresh = 60; // seconds between refreshes of the selected aircraft's SWIM details
 // labelAltTypeSeconds = 2; // label line 2 alternates altitude / aircraft type every N seconds, 0 = altitude only
 
 // windLabelsSlim = false;

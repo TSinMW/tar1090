@@ -3770,6 +3770,8 @@ function refreshSelected() {
         }
     }
 
+    swimCheckSelected(selected); // CUSTOM: SWIM flight details
+
     let magResult = null;
 
     if (geoMag && selected.position != null) {
@@ -10155,3 +10157,339 @@ globeRateUpdate();
 
 parseURLIcaos();
 initialize();
+
+// CUSTOM: flight details for the selected aircraft from swim.vncrcc.org (via swim-proxy.py),
+// shown in the info block. Only what the info block doesn't already show: callsign,
+// registration, type, position, speed and altitude are left out.
+let swimCallsign = null;   // callsign the shown / pending data belongs to
+let swimData = null;
+let swimFetchedAt = 0;
+let swimPending = false;
+let swimError = null;
+
+function swimCheckSelected(selected) {
+    if (!swimTrackUrl)
+        return;
+    const cs = (selected && selected.flight) ? selected.flight.trim().toUpperCase() : '';
+    if (!/^[A-Z0-9]{2,8}$/.test(cs)) {
+        swimCallsign = null;
+        swimData = null;
+        jQuery('#swim_section').addClass('hidden');
+        return;
+    }
+    if (cs != swimCallsign) {
+        swimCallsign = cs;
+        swimData = null;
+        swimError = null;
+        swimFetchedAt = 0;
+        renderSwim(selected);
+    }
+    if (!swimPending && Date.now() - swimFetchedAt > Math.max(15, swimRefresh) * 1000)
+        fetchSwim(cs);
+}
+function fetchSwim(cs) {
+    swimPending = true;
+    swimFetchedAt = Date.now();
+    jQuery.ajax({ url: swimTrackUrl + encodeURIComponent(cs), dataType: 'json', cache: false, timeout: 25000 })
+    .done(function(data) {
+        if (cs != swimCallsign)
+            return;
+        swimData = data;
+        swimError = null;
+    })
+    .fail(function(jqXHR, textStatus) {
+        if (cs != swimCallsign)
+            return;
+        swimError = jqXHR.status ? ('error ' + jqXHR.status) : ('proxy not reachable (' + textStatus + ')');
+    })
+    .always(function() {
+        swimPending = false;
+        if (cs == swimCallsign)
+            renderSwim(SelectedPlane);
+    });
+}
+
+// "2026-12-23T21:36:00Z" -> "2136Z"; with the day ("23/2136Z") when it isn't today (UTC)
+function swimZ(iso) {
+    if (!iso)
+        return null;
+    const d = new Date(iso);
+    if (isNaN(d))
+        return null;
+    let s = d.getUTCHours().toString().padStart(2, '0') + d.getUTCMinutes().toString().padStart(2, '0') + 'Z';
+    if (d.getUTCDate() != new Date().getUTCDate())
+        s = d.getUTCDate().toString().padStart(2, '0') + '/' + s;
+    return s;
+}
+function swimAlt(ft) {
+    if (ft == null || ft === '')
+        return null;
+    ft = Number(ft);
+    if (!isFinite(ft))
+        return null;
+    return ft >= 18000 ? 'FL' + Math.round(ft / 100).toString().padStart(3, '0') : ft.toLocaleString('en-US') + ' ft';
+}
+function swimJoin(parts, sep) {
+    return parts.filter(p => p != null && p !== '' && p !== false).join(sep || ' · ');
+}
+function swimMinutes(iso) {  // ISO 8601 duration "PT5M30S" -> minutes
+    const m = /^P(?:T(?:(\d+)H)?(?:(\d+)M)?(?:([\d.]+)S)?)$/.exec(iso || '');
+    return m ? (+(m[1] || 0)) * 60 + (+(m[2] || 0)) + (+(m[3] || 0)) / 60 : null;
+}
+
+function renderSwim(selected) {
+    const section = document.getElementById('swim_section');
+    const table = document.getElementById('swim_table');
+    const header = document.getElementById('swim_header');
+    if (!section || !table)
+        return;
+    section.classList.remove('hidden');
+    table.textContent = '';
+    header.textContent = 'SWIM ' + (swimCallsign || '');
+    const status = document.createElement('span');
+    status.className = 'swim_status';
+    header.appendChild(document.createTextNode(' '));
+    header.appendChild(status);
+
+    const row = function(label, value, opts) {
+        if (value == null || value === '')
+            return;
+        opts = opts || {};
+        const tr = document.createElement('tr');
+        const l = document.createElement('td');
+        l.className = 'swim_label';
+        l.textContent = label;
+        const v = document.createElement('td');
+        v.className = 'swim_value' + (opts.mono ? ' swim_mono' : '') + (opts.alert ? ' swim_alert' : '');
+        v.textContent = value;
+        if (opts.title)
+            v.title = opts.title;
+        tr.appendChild(l);
+        tr.appendChild(v);
+        table.appendChild(tr);
+    };
+
+    if (!swimData) {
+        status.textContent = swimError || 'loading…';
+        return;
+    }
+    const d = swimData;
+    status.textContent = d.found ? swimZ(d.ts) || '' : 'no data';
+    if (!d.found)
+        return;
+    if (d.resolvedFrom)
+        row('Matched', 'from ' + d.resolvedFrom);
+
+    // the most recent active en-route (ERAM) record
+    const fp = (d.sfdps || []).slice().sort((a, b) =>
+        ((b.status == 'ACTIVE') - (a.status == 'ACTIVE')) || String(b.lastSeen).localeCompare(String(a.lastSeen)))[0] || {};
+    const tf = d.tfms || {};
+    const tb = d.tbfm || null;
+    const tais = (d.tais || [])[0] || null;
+    const now = Date.now();
+    const origin = fp.origin || tf.depArpt || (tais && tais.origin);
+    const dest = fp.dest || tf.arrArpt || (tais && tais.dest);
+
+    // --- flight plan
+    // skip origin/destination when the route API row already shows the same airports
+    const routeText = jQuery('#routeRow').hasClass('hidden') ? '' : jQuery('#selected_route').text();
+    const shortCode = c => (c && c.length == 4 && c[0] == 'K') ? c.slice(1) : c;
+    const routeShown = routeText && origin && dest
+        && (routeText.includes(origin) || routeText.includes(shortCode(origin)))
+        && (routeText.includes(dest) || routeText.includes(shortCode(dest)));
+    if (!routeShown || fp.alternate)
+        row('From/To', swimJoin([
+            routeShown ? null : swimJoin([origin || '?', dest || '?'], ' → '),
+            fp.alternate ? 'alt ' + fp.alternate : null], '  '));
+    if (tf.diversion)
+        row('Diversion', typeof tf.diversion == 'object' ? JSON.stringify(tf.diversion) : String(tf.diversion), { alert: true });
+    row('Flight', swimJoin([
+        fp.rules || (tais && tais.rules), fp.flightType || tf.userCategory,
+        fp.wake ? 'wake ' + fp.wake : null,
+        fp.equip ? '/' + fp.equip : (tf.equipmentQualifier ? '/' + tf.equipmentQualifier : null),
+        fp.oper && fp.oper != (swimCallsign || '').slice(0, 3) ? 'oper ' + fp.oper : null]));
+    const sid = tf.dpName ? tf.dpName + (tf.dpTransitionFix ? '.' + tf.dpTransitionFix : '') : null;
+    const star = (tf.star || fp.star) ? (tf.starTransitionFix ? tf.starTransitionFix + '.' : '') + (tf.star || fp.star) : null;
+    if (sid || star)
+        row('SID/STAR', swimJoin([sid || '—', star || '—'], ' / '));
+    const route = fp.route || tf.route;
+    if (route) {
+        const amended = fp.originalRoute && fp.originalRoute != fp.route;
+        row('Route', route, { mono: true, title: amended ? 'Originally filed: ' + fp.originalRoute : '' });
+    }
+
+    // --- altitudes / speed
+    let assigned = null;
+    if (fp.blockFloor != null && fp.blockCeil != null)
+        assigned = 'block ' + swimAlt(fp.blockFloor) + '–' + swimAlt(fp.blockCeil);
+    else if (fp.assignedVfr)
+        assigned = 'VFR-on-top' + (fp.assignedAlt ? ' ' + swimAlt(fp.assignedAlt) : '');
+    else
+        assigned = swimAlt(fp.assignedAlt != null ? fp.assignedAlt : tf.assignedAlt);
+    row('Altitude', swimJoin([
+        assigned ? 'assigned ' + assigned : null,
+        fp.interimAlt != null ? 'interim ' + swimAlt(fp.interimAlt) : null,
+        (fp.reqAlt || tf.requestedAlt) ? 'filed ' + swimAlt(fp.reqAlt || tf.requestedAlt) : null]));
+    const reqSpd = fp.reqSpeed || tf.filedTas;
+    row('Filed speed', swimJoin([
+        reqSpd ? (reqSpd < 5 ? 'M' + reqSpd : reqSpd + ' kt TAS') : null,
+        tf.filedMach && tf.filedMach != reqSpd ? 'M' + tf.filedMach : null]));
+    // squawk: only when the assigned code differs from what the transponder is sending
+    if (fp.assignedSquawk && selected && selected.squawk && fp.assignedSquawk != selected.squawk)
+        row('Assigned sqk', fp.assignedSquawk + ' (transmitting ' + selected.squawk + ')', { alert: true });
+    const clr = swimJoin([
+        fp.clrHeading != null ? 'hdg ' + fp.clrHeading : null,
+        fp.clrSpeed != null ? 'spd ' + fp.clrSpeed : null,
+        fp.clrText]);
+    row('ATC clearance', clr);
+
+    // --- ATC
+    const freqs = d.freqs || {};
+    const sectorKey = fp.controllingFacility && fp.controllingSector ? fp.controllingFacility + '/' + fp.controllingSector : null;
+    const ctlFreq = (sectorKey && freqs[sectorKey]) || fp.sectorFreq;
+    row('Controller', swimJoin([
+        sectorKey ? sectorKey.replace('/', ' sector ') : fp.controllingFacility,
+        ctlFreq,
+        fp.cid ? 'CID ' + fp.cid : null,
+        fp.coast ? 'COASTING' : null]));
+    if (tais)
+        row('TRACON', swimJoin([
+            tais.facility + (tais.owner ? ' pos ' + tais.owner : ''),
+            tais.runway ? 'rwy ' + tais.runway : null,
+            tais.sp1 ? 'scratch ' + tais.sp1 + (tais.sp2 ? '/' + tais.sp2 : '') : null,
+            tais.entryFix || tais.exitFix ? swimJoin([tais.entryFix, tais.exitFix], '→') : null,
+            tais.handoffOcr && tais.handoff ? 'handoff ' + tais.handoff : null]));
+    if (fp.handoffReceiving) {
+        const ev = (fp.handoffEvent || '').toLowerCase();
+        row('Handoff', swimJoin([
+            '→ ' + fp.handoffReceiving.replace('/', ' sector '),
+            freqs[fp.handoffReceiving] || fp.handoffFreq,
+            ev ? ev : null]));
+    }
+    // other sector frequencies the record mentions
+    const otherFreqs = Object.keys(freqs).filter(k => k != sectorKey && k != fp.handoffReceiving)
+        .map(k => k + ' ' + freqs[k]);
+    if (otherFreqs.length)
+        row('Freqs', otherFreqs.join(', '));
+    if (fp.coordFix)
+        row('Coord fix', swimJoin([fp.coordFix, swimZ(fp.coordTime)], ' '));
+    const nextCenters = (tf.centers || []).filter(c => c.time && new Date(c.time) > now)
+        .map(c => c.name + ' ' + swimZ(c.time));
+    if (nextCenters.length)
+        row('Next centers', nextCenters.join(', '));
+    const nextSectors = (tf.sectors || []).filter(c => c.time && new Date(c.time) > now).slice(0, 3)
+        .map(c => c.name + ' ' + swimZ(c.time));
+    if (nextSectors.length)
+        row('Next sectors', nextSectors.join(', '));
+
+    // --- times
+    row('Departure', swimJoin([
+        (tf.gateDeparture || tf.airlineOutTime) ? 'out ' + swimZ(tf.airlineOutTime || tf.gateDeparture) : null,
+        (fp.depTime || tf.airlineOffTime || tf.runwayDeparture) ? 'off ' + swimZ(tf.airlineOffTime || tf.runwayDeparture || fp.depTime) : null,
+        tf.originalDeparture ? 'sched ' + swimZ(tf.originalDeparture) : null]));
+    let delayMin = null;
+    const etaIso = tf.eta || fp.eta;
+    if (etaIso && tf.originalArrival)
+        delayMin = Math.round((new Date(etaIso) - new Date(tf.originalArrival)) / 60000);
+    row('Arrival', swimJoin([
+        etaIso ? 'ETA ' + swimZ(etaIso) : null,
+        tf.originalArrival ? 'sched ' + swimZ(tf.originalArrival) : null,
+        delayMin ? (delayMin > 0 ? '+' : '') + delayMin + ' min' : null,
+        tf.airlineOnTime ? (new Date(tf.airlineOnTime) > now ? 'est on ' : 'on ') + swimZ(tf.airlineOnTime) : null,
+        tf.airlineInTime ? (new Date(tf.airlineInTime) > now ? 'est in ' : 'in ') + swimZ(tf.airlineInTime) : null]));
+    if (tf.arrFix)
+        row('Arrival fix', swimJoin([tf.arrFix, swimZ(tf.arrivalFixTime)], ' '));
+    const edct = d.edct || fp.edct;
+    if (edct)
+        row('EDCT', typeof edct == 'object' ? swimJoin([swimZ(edct.edct || edct.time) || '', edct.program, edct.reason]) || JSON.stringify(edct) : (swimZ(edct) || String(edct)), { alert: true });
+
+    // --- TBFM metering
+    if (tb) {
+        const meterFix = tb.meterFix || tb.holdPoint;
+        const sta = tb.chain ? (tb.chain.find(c => c.point == meterFix) || {}) : {};
+        row('Metering', swimJoin([
+            meterFix ? meterFix + (sta.sta ? ' STA ' + swimZ(sta.sta) : '') : null,
+            tb.delayMin != null ? 'delay ' + tb.delayMin + ' min' : null,
+            tb.status && tb.status != 'TRACKED' ? tb.status.toLowerCase() : null,
+            tb.frozen ? 'frozen' : null]), { alert: tb.delayMin >= 5 });
+        row('Landing', swimJoin([
+            tb.rwy ? 'rwy ' + tb.rwy : null,
+            tb.cfg && tb.cfg != tb.rwy ? tb.cfg : null,
+            tb.staRwy ? 'STA ' + swimZ(tb.staRwy) : null,
+            tb.etaRwy ? 'ETA ' + swimZ(tb.etaRwy) : null]));
+    }
+
+    // --- surface (TFDM / ASDE-X): only records for about this flight, not tomorrow's
+    const near = iso => iso && Math.abs(new Date(iso) - now) < 6 * 3600 * 1000;
+    for (const t of (d.tfdm || [])) {
+        const when = [t.offBlock, t.estDeparture, t.arrivalEst, t.aobt, t.atot, t.ttot, t.tobt];
+        if (!when.some(near))
+            continue;
+        const dep = t.airport == t.origin;
+        row(t.airport + (dep ? ' dep' : ' arr'), swimJoin([
+            t.state ? t.state.toLowerCase() : null,
+            t.atcState ? t.atcState.toLowerCase() : null,
+            (t.rwyActual || t.rwyAssigned || t.rwyPredicted) ? 'rwy ' + (t.rwyActual || t.rwyAssigned || t.rwyPredicted) : null,
+            t.spot ? 'spot ' + t.spot : null,
+            t.arrivalSpot ? 'spot ' + t.arrivalSpot : null,
+            t.depFix && dep ? 'fix ' + t.depFix : null,
+            dep && (t.tobt || t.offBlock) ? 'off-blk ' + swimZ(t.aobt || t.tobt || t.offBlock) : null,
+            dep && (t.atot || t.ttot || t.estDeparture) ? 'takeoff ' + swimZ(t.atot || t.ttot || t.estDeparture) : null,
+            t.depSeq ? '#' + t.depSeq + ' in seq' : null,
+            t.tmi ? 'TMI ' + t.tmi : null,
+            swimMinutes(t.delay) ? 'delay ' + Math.round(swimMinutes(t.delay)) + ' min' : null,
+            t.delayReason]));
+    }
+    for (const a of (d.asdex || [])) {
+        const v = swimJoin([a.airport, a.runway ? 'rwy ' + a.runway : null, a.gate ? 'gate ' + a.gate : null,
+            a.status || a.state, a.spot ? 'spot ' + a.spot : null]);
+        if (v)
+            row('Surface', v);
+    }
+
+    // --- pre-departure clearance (latest PDC/CPDLC DCL text)
+    let pdc = null, pdcAck = false, pdcGate = null;
+    for (const t of (d.tdls || [])) {
+        for (const m of ((t.aircraft && t.aircraft.messages) || [])) {
+            if (!m.dataBody) {
+                if (m.gate)
+                    pdcGate = m.gate;
+                continue;
+            }
+            if (/PILOT RESPONSE/.test(m.dataBody))
+                pdcAck = true;
+            else if (/CLEARED|CLRD/.test(m.dataBody) && (!pdc || m.time > pdc.time))
+                pdc = m;
+            if (m.gate)
+                pdcGate = m.gate;
+        }
+    }
+    if (pdc) {
+        const body = pdc.dataBody.replace(/^\d+\s+/, '')
+            .replace(/^(CPDLC\s+)?DCL DISPATCH MSG - NOT TO BE USED AS A CLEARANCE\s*/, '')
+            .replace(/\s+/g, ' ').trim();
+        row('PDC ' + (pdc.airport || '') + ' ' + (swimZ(pdc.time) || ''), body + (pdcAck ? '  [pilot ack]' : ''), { mono: true });
+    }
+    if (pdcGate)
+        row('Gate', pdcGate);
+
+    // --- equipment / remarks
+    row('Equipment', swimJoin([
+        fp.pbn ? 'PBN ' + fp.pbn : null,
+        fp.nav ? 'NAV ' + fp.nav : null,
+        fp.comm ? 'COM ' + fp.comm : null,
+        fp.surv ? 'SUR ' + fp.surv : null,
+        fp.dataLink ? 'DAT ' + fp.dataLink : null,
+        fp.otherSurv, fp.otherDataLink, fp.otherNav, fp.otherComm,
+        fp.selcal ? 'SELCAL ' + fp.selcal : null], '  '), { mono: true });
+    if (fp.eet)
+        row('EET', fp.eet, { mono: true, title: 'Estimated elapsed time to each FIR boundary (HHMM)' });
+    if (fp.remarks)
+        row('Remarks', fp.remarks.replace(/^\|/, ''), { mono: true });
+
+    // --- latest handoff events
+    const ho = (d.handoffHistory || []).slice(0, 3)
+        .map(h => swimZ(h.time) + ' ' + (h.center || '') + ' ' + (h.summary || h.source || ''));
+    if (ho.length)
+        row('Handoffs', ho.join('; '));
+}
