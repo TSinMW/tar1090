@@ -5389,7 +5389,9 @@ function adjustInfoBlock() {
             jQuery("#sidebar_container").css('margin-left', '140pt');
         //jQuery('#sidebar_canvas').css('margin-bottom', jQuery('#selected_infoblock').height() + 'px');
         //
-        if (mapIsVisible && document.getElementById('map_canvas').clientWidth < parseFloat(jQuery('#selected_infoblock').css('width')) * 3) {
+        // CUSTOM: 2.25 instead of 3 so the 33% wider info block switches to the short
+        // bottom box at the same map width as before (upstream: 200 px block, 600 px map)
+        if (mapIsVisible && document.getElementById('map_canvas').clientWidth < parseFloat(jQuery('#selected_infoblock').css('width')) * 2.25) {
             jQuery('#selected_infoblock').css('height', '290px');
             jQuery('#selected_typedesc').parent().parent().hide();
             jQuery('#credits').css('bottom', '295px');
