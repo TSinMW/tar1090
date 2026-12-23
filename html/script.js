@@ -10158,18 +10158,21 @@ globeRateUpdate();
 
 
 
-parseURLIcaos();
-initialize();
-
-// CUSTOM: flight details for the selected aircraft from swim.vncrcc.org (via swim-proxy.py),
-// shown in the info block. Only what the info block doesn't already show: callsign,
-// registration, type, position, speed and altitude are left out.
+// CUSTOM: SWIM state, declared before initialize() because refreshSelected uses it
 let swimKey = null;        // "hex callsign" of the selection the data was fetched for
 let swimCallsign = null;   // callsign the shown / pending data belongs to
 let swimData = null;
 let swimFetchedAt = 0;
 let swimPending = false;
 let swimError = null;
+
+parseURLIcaos();
+initialize();
+
+// CUSTOM: flight details for the selected aircraft from swim.vncrcc.org (via swim-proxy.py),
+// shown in the info block. Only what the info block doesn't already show: callsign,
+// registration, type, position, speed and altitude are left out.
+// (state variables are declared above initialize(), which can call refreshSelected right away)
 
 function swimCheckSelected(selected) {
     if (!swimTrackUrl)
