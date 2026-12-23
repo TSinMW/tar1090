@@ -10202,7 +10202,12 @@ function fetchSwim(cs) {
     .fail(function(jqXHR, textStatus) {
         if (cs != swimCallsign)
             return;
-        swimError = jqXHR.status ? ('error ' + jqXHR.status) : ('proxy not reachable (' + textStatus + ')');
+        if (jqXHR.status >= 500)
+            swimError = 'server unavailable';  // swim.vncrcc.org down (502/503/504 passed on by swim-proxy.py)
+        else if (jqXHR.status)
+            swimError = 'error ' + jqXHR.status;
+        else
+            swimError = 'proxy not reachable (' + textStatus + ')';
     })
     .always(function() {
         swimPending = false;
