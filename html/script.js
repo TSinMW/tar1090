@@ -10005,7 +10005,7 @@ function drawRvr() {
         legend.appendChild(span);
     }
     const key = document.createElement('span');
-    key.textContent = '(TD/RO ft, E = edge light step)';
+    key.textContent = '(TD/RO ft)';
     key.title = 'solid line touchdown, dotted rollout; E = runway edge light intensity step, CL = centerline lights';
     legend.appendChild(key);
 
