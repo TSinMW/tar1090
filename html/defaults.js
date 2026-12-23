@@ -458,6 +458,9 @@ let rvrUrl = 'globe_history/rvr.json';
 let rvrRefresh = 180;
 // hours of history shown in the chart
 let rvrHours = 3;
+// show the RVR chart only while the METAR (altimeterAutoUrl) visibility is below this many
+// statute miles; null = always show
+let rvrMaxVisSM = 1.5;
 // aircraft labels: line 2 alternates altitude and aircraft type every this many seconds, 0 = altitude only
 let labelAltTypeSeconds = 2;
 

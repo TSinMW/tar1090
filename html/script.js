@@ -9854,6 +9854,9 @@ function fetchAltimeterAuto() {
         }
         jQuery('#altimeter_auto_status').updateText(status);
         jQuery('#altimeter_auto_wrap').attr('title', data.rawOb || '');
+        // CUSTOM: prevailing visibility gates the RVR chart (see rvrMaxVisSM)
+        metarVisSM = metarVisibilitySM(data.rawOb);
+        rvrUpdateVisibility();
         // CUSTOM: full METAR box in the map's top-left corner, red when over 3 hours old
         const metarEl = document.getElementById('metar_box');
         if (metarEl) {
@@ -9878,6 +9881,8 @@ function fetchAltimeterAuto() {
         if (jqXHR.status == 404) {
             jQuery('#altimeter_auto_wrap').addClass('hidden');
             jQuery('#metar_box').addClass('hidden');
+            metarVisSM = null;
+            rvrUpdateVisibility();
         }
     });
 }
@@ -9886,6 +9891,38 @@ function fetchAltimeterAuto() {
 // Reads the rolling history written by rvr-poll.sh (cron, every 3 minutes).
 let rvrTimer = null;
 let rvrData = null;
+let metarVisSM = null; // prevailing visibility (statute miles) from the latest METAR, null = unknown
+
+// Prevailing visibility in statute miles from a raw METAR, or null if not found.
+// Handles US "10SM", "1 1/2SM", "M1/4SM", "P6SM" and metric "0800", "9999", "CAVOK".
+function metarVisibilitySM(raw) {
+    if (!raw)
+        return null;
+    const body = ' ' + raw.split(' RMK')[0] + ' ';
+    let m = body.match(/\s([MP])?(?:(\d+)\s+)?(\d+)(?:\/(\d+))?SM(?=\s)/);
+    if (m) {
+        let v = m[4] ? (parseInt(m[2] || '0') + parseInt(m[3]) / parseInt(m[4])) : parseInt(m[3]);
+        if (m[1] == 'M')
+            v -= 0.01; // "less than"
+        return v;
+    }
+    if (/\sCAVOK\s/.test(body))
+        return 10000 / 1609.344;
+    m = body.match(/\d(?:KT|MPS)\s+(?:\d{3}V\d{3}\s+)?(\d{4})(?:NDV)?\s/);
+    if (m)
+        return (m[1] == '9999' ? 10000 : parseInt(m[1])) / 1609.344;
+    return null;
+}
+// The chart is shown only when there is RVR data and, if rvrMaxVisSM is set, the METAR
+// visibility is known and below it.
+function rvrUpdateVisibility() {
+    const visOk = rvrMaxVisSM == null || (metarVisSM != null && metarVisSM < rvrMaxVisSM);
+    const show = !!rvrData && visOk;
+    const wasHidden = jQuery('#rvr_box').hasClass('hidden');
+    jQuery('#rvr_box').toggleClass('hidden', !show);
+    if (show && wasHidden)
+        drawRvr();
+}
 const rvrColors = ['#1f77b4', '#d62728', '#2ca02c', '#ff7f0e', '#9467bd', '#8c564b'];
 function initRvr() {
     if (!rvrUrl)
@@ -9897,17 +9934,15 @@ function initRvr() {
 function fetchRvr() {
     jQuery.ajax({ url: rvrUrl, dataType: 'json', cache: false, timeout: 15000 })
     .done(function(data) {
-        if (!data || !Array.isArray(data.samples) || !data.samples.length) {
-            jQuery('#rvr_box').addClass('hidden');
-            return;
-        }
-        rvrData = data;
-        jQuery('#rvr_box').removeClass('hidden');
+        rvrData = (data && Array.isArray(data.samples) && data.samples.length) ? data : null;
+        rvrUpdateVisibility();
         drawRvr();
     })
     .fail(function(jqXHR) {
-        if (jqXHR.status == 404)
-            jQuery('#rvr_box').addClass('hidden');
+        if (jqXHR.status == 404) {
+            rvrData = null;
+            rvrUpdateVisibility();
+        }
     });
 }
 function rvrFmt(ft, code) {
@@ -9958,6 +9993,8 @@ function drawRvr() {
             txt += 'n/a';
         } else {
             txt += rvrFmt(v.td, v.tdC) + '/' + rvrFmt(v.ro, v.roC);
+            txt += ' E' + (v.edge != null ? v.edge : '-');
+            if (v.cl != null) txt += ' CL' + v.cl;
             if (v.stale) txt += ' stale';
             span.title = 'RWY ' + r + ' touchdown ' + rvrFmt(v.td, v.tdC) + (v.tdTr ? ' ' + v.tdTr : '')
                 + ', rollout ' + rvrFmt(v.ro, v.roC) + (v.roTr ? ' ' + v.roTr : '')
@@ -9968,8 +10005,8 @@ function drawRvr() {
         legend.appendChild(span);
     }
     const key = document.createElement('span');
-    key.textContent = '(TD/RO ft)';
-    key.title = 'solid line touchdown, dotted rollout';
+    key.textContent = '(TD/RO ft, E = edge light step)';
+    key.title = 'solid line touchdown, dotted rollout; E = runway edge light intensity step, CL = centerline lights';
     legend.appendChild(key);
 
     // canvas, sized to its CSS box at device resolution

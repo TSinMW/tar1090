@@ -967,7 +967,7 @@ input{
 #rvr_box {
     position: absolute;
     left: 8px; /* moved right of the aircraft info block together with the scale line */
-    bottom: calc(52px * var(--SCALE));
+    bottom: 34px; /* just above the scale line */
     z-index: 9;
     background-color: var(--BGCOLOR1);
     color: var(--TXTCOLOR2);
