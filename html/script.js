@@ -10339,12 +10339,6 @@ function renderSwim(selected) {
     // --- ATC
     const freqs = d.freqs || {};
     const sectorKey = fp.controllingFacility && fp.controllingSector ? fp.controllingFacility + '/' + fp.controllingSector : null;
-    const ctlFreq = (sectorKey && freqs[sectorKey]) || fp.sectorFreq;
-    row('Controller', swimJoin([
-        sectorKey ? sectorKey.replace('/', ' sector ') : fp.controllingFacility,
-        ctlFreq,
-        fp.cid ? 'CID ' + fp.cid : null,
-        fp.coast ? 'COASTING' : null]));
     if (tais)
         row('TRACON', swimJoin([
             tais.facility + (tais.owner ? ' pos ' + tais.owner : ''),
